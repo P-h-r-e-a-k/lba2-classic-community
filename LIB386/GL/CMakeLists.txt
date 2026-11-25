@@ -12,25 +12,15 @@ target_link_libraries(gly PUBLIC sys)
 if(ANDROID OR LBA2_GLES2)
     # The GL dialect macro is a build decision, so the platform conditional
     # lives here in CMake and the renderer source stays platform-clean
-    # (arch-check rule 3). GLES 2.0 is part of the NDK — no extra link needed.
+    # (arch-check rule 3). The platform backend asks for the same dialect's
+    # context (LIB386/PLATFORM/CMakeLists.txt).
     target_compile_definitions(gly PRIVATE USE_GLES2)
-    if(NOT ANDROID)
-        # Desktop forced-GLES build: the entry points must resolve through
-        # libGLESv2, the library SDL's EGL path binds the context to —
-        # resolving them through libGL would dispatch against GLX instead.
-        # Linked by name because FindOpenGL's OpenGL::GLES2 target is newer
-        # than this project's cmake_minimum_required.
-        find_library(LBA2_GLES2_LIBRARY NAMES GLESv2)
-        if(NOT LBA2_GLES2_LIBRARY)
-            message(FATAL_ERROR
-                    "LBA2_GLES2=ON needs libGLESv2 (install the GLES 2.0 "
-                    "runtime, e.g. libgles2-mesa-dev / mesa-libGLES)")
-        endif()
-        target_link_libraries(gly PUBLIC ${LBA2_GLES2_LIBRARY})
-    endif()
-else()
-    find_package(OpenGL REQUIRED)
-    target_link_libraries(gly PUBLIC OpenGL::GL)
+endif()
+# No GL library is linked: every entry point comes from the context through
+# the platform (GL_API.H), which binds the library the context belongs to.
+if(WIN32)
+    # The Windows GL entry points' calling convention.
+    target_compile_definitions(gly PRIVATE LBA2_GL_APIENTRY=__stdcall)
 endif()
 
 # Present + fill seams: SetGpuPresentHooks (SVGA/SDL.CPP) and the

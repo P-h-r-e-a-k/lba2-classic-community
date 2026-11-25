@@ -84,7 +84,7 @@ jobs:
       # Vulkan wherever a driver exists.
       - name: Verify shaders are embedded (DXIL, no SPIR-V)
         run: |
-          HDR="build/LIB386/SDL3GPU/sdl3gpu_shader_formats.h"
+          HDR="build/LIB386/PLATFORM/SDL3/GPU/sdl3gpu_shader_formats.h"
           if ! grep -q "SDL3GPU_SHADERFORMAT_DXIL_AVAILABLE 1" "$HDR" || \
              ! grep -q "SDL3GPU_SHADERFORMAT_SPIRV_AVAILABLE 0" "$HDR"; then
             echo "expected DXIL_AVAILABLE 1 and SPIRV_AVAILABLE 0 in $HDR:" >&2

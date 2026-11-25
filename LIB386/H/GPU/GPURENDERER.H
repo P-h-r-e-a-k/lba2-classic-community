@@ -25,7 +25,7 @@ extern "C" {
 typedef enum GpuRendererBackendId {
     GPU_RENDERER_BACKEND_NONE = 0,    ///< Software rasterizer (always available)
     GPU_RENDERER_BACKEND_OPENGL = 1,  ///< OpenGL / GLES 2.0 (LIB386/GL)
-    GPU_RENDERER_BACKEND_SDL3GPU = 2, ///< SDL3 GPU (LIB386/SDL3GPU)
+    GPU_RENDERER_BACKEND_SDL3GPU = 2, ///< SDL3 GPU (LIB386/PLATFORM/SDL3/GPU)
     GPU_RENDERER_BACKEND_COUNT
 } GpuRendererBackendId;
 

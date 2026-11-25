@@ -77,7 +77,7 @@ jobs:
       # nothing about whether the shipped renderer can start.
       - name: Verify shaders are embedded (SPIR-V)
         run: |
-          HDR="build/LIB386/SDL3GPU/sdl3gpu_shader_formats.h"
+          HDR="build/LIB386/PLATFORM/SDL3/GPU/sdl3gpu_shader_formats.h"
           if ! grep -q "SDL3GPU_SHADERFORMAT_SPIRV_AVAILABLE 1" "$HDR"; then
             echo "expected SPIRV_AVAILABLE 1 in $HDR:" >&2
             cat "$HDR" >&2

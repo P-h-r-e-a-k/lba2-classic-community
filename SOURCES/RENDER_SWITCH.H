@@ -20,21 +20,22 @@ extern S32 DisplayRenderer;
 GpuRendererBackendId Renderer_LoadBootChoice(void);
 S32 Renderer_LoadBootQuality(void);
 
-/* Switch the live present path to `id` now. Tears down the active backend, makes
-   the window match the target (OpenGL flag for the GL backend, plain for the SDL
-   GPU backend, SDL renderer + streaming texture for software), and re-inits. On
-   any failure it falls back to the software path, the way a boot-time init
-   failure does, so a backend that cannot start never strands the player. Returns
-   TRUE when the target is live. */
+/* Before InitGraphics: have the window made with the surface `id` draws through
+   (Window_SetSurface). A host without it keeps the software surface, and
+   Renderer_InitBootBackend then falls back to software. */
+void Renderer_PrepareBootSurface(GpuRendererBackendId id);
+
+/* Switch the live present path to `id` now. Tears down the active backend, gives
+   the window the target's surface (Window_SetSurface), and re-inits. On any
+   failure it falls back to the software path, the way a boot-time init failure
+   does, so a backend that cannot start never strands the player. Returns TRUE
+   when the target is live. */
 S32 Renderer_ApplyChoice(GpuRendererBackendId id);
 
 /* Boot companion to Renderer_ApplyChoice, run once after InitGraphics with the
-   backend Renderer_LoadBootChoice picked. GL inits on the OpenGL-flagged window
-   InitGraphics already built; the SDL3 GPU backend needs the software window
-   reshaped plain first, because its device refuses the SDL_Renderer that window
-   carries — the reshape the runtime switch does. Returns TRUE when the backend is
-   live, FALSE on fallback to the software path (which keeps a usable window). */
-S32 Renderer_InitBootBackend(GpuRendererBackendId id, U32 resX, U32 resY,
-                             bool fullscreen);
+   backend Renderer_LoadBootChoice picked, on the window Renderer_PrepareBootSurface
+   had made for it. Returns TRUE when the backend is live, FALSE on fallback to the
+   software path (which keeps a usable window). */
+S32 Renderer_InitBootBackend(GpuRendererBackendId id, U32 resX, U32 resY);
 
 #endif // RENDER_SWITCH_H

@@ -25,6 +25,7 @@
 #include <SVGA/FONT.H> /* PtrFont / ColMask walk behind GpuRenderer_DrawHudText */
 #include <SVGA/SCREEN.H>
 #include <SVGA/SCREENXY.H>
+#include <PLATFORM/PLATFORM.H> /* g_platform.window.gpu_renderer */
 #include <SVGA/SDL.H> /* SetGpuPresentHooks: the present seam SDL.CPP exposes */
 #include <SYSTEM/LOG.H>
 
@@ -51,31 +52,21 @@ extern S32 DisplayTexFilter;   /* bilinear toggle, read once per frame      */
 extern S32 GpuScene;           /* scene layers onto the GPU (GPU_SCENE_PLAN) */
 extern U16 *PtrZBuffer;        /* readback targets (SW Z-buffer / Log)      */
 extern void *Screen;
-extern const U32 *GL_GetPaletteLUT(void);
 }
 
 //──────────────────────────────────────────────────────────────────────────
-// Backend table. Built from the symbols the two backend libraries export.
+// Backends: the GL renderer, and the host's own GPU-device renderer when the
+// platform has one (the SDL3 GPU renderer is the SDL3 backend's).
 //──────────────────────────────────────────────────────────────────────────
-typedef struct BackendSlot {
-    GpuRendererBackendId id;
-    const GpuRendererBackend *backend;
-} BackendSlot;
-
-static const BackendSlot s_backends[] = {
-    {GPU_RENDERER_BACKEND_OPENGL, &GpuRendererBackendGL},
-    {GPU_RENDERER_BACKEND_SDL3GPU, &GpuRendererBackendSDL3GPU},
-};
-static const U32 s_backendCount =
-    (U32)(sizeof(s_backends) / sizeof(s_backends[0]));
-
 static const GpuRendererBackend *Common_TableLookup(GpuRendererBackendId id) {
-    for (U32 i = 0; i < s_backendCount; i++) {
-        if (s_backends[i].id == id) {
-            return s_backends[i].backend;
-        }
+    switch (id) {
+    case GPU_RENDERER_BACKEND_OPENGL:
+        return &GpuRendererBackendGL;
+    case GPU_RENDERER_BACKEND_SDL3GPU:
+        return g_platform.window.gpu_renderer();
+    default:
+        return NULL;
     }
-    return NULL;
 }
 
 //──────────────────────────────────────────────────────────────────────────

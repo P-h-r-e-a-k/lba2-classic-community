@@ -35,21 +35,38 @@ S32 AtlasTextureDirty = 0;
 
 #ifdef USE_GPURENDERER
 
-/* ── GL headers ───────────────────────────────────────────────────────────
+/* ── GL declarations ──────────────────────────────────────────────────────
    The GL dialect is a build decision: CMake defines USE_GLES2 for Android
-   (this file never names a platform, per CODESTYLE "Layers"). USE_GLES2 picks
-   the SDL GLES2 header set, otherwise the desktop SDL_opengl.h. */
-#ifdef USE_GLES2
-#include <SDL3/SDL_opengles2.h>
-#else
-#define GL_GLEXT_PROTOTYPES
-#include <SDL3/SDL_opengl.h>
-#endif
+   (this file never names a platform, per CODESTYLE "Layers"). GL_API.H
+   declares what both dialects need. */
+#include "GL_API.H"
 
-#include <SDL3/SDL.h>
+#include <PLATFORM/LETTERBOX.H>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* The entry points, loaded from the context by GL_LoadEntryPoints. */
+#define X(ret, name, args) static ret(LBA2_GL_APIENTRY *name) args = NULL;
+LBA2_GL_ENTRY_POINTS(X)
+LBA2_GL_DIALECT_ENTRY_POINTS(X)
+#undef X
+
+/* Every entry point from the current context. One missing leaves the renderer
+   unable to start, and the game on the software path. */
+static S32 GL_LoadEntryPoints(void) {
+    S32 complete = TRUE;
+#define X(ret, name, args)                                                      \
+    name = (ret(LBA2_GL_APIENTRY *) args)Window_GLProcAddress(#name);           \
+    if (name == NULL) {                                                         \
+        Log_Warn("[GL] The context has no %s", #name);                          \
+        complete = FALSE;                                                       \
+    }
+    LBA2_GL_ENTRY_POINTS(X)
+    LBA2_GL_DIALECT_ENTRY_POINTS(X)
+#undef X
+    return complete;
+}
 
 /* paletteLUT builds 0xAARRGGBB which in little-endian memory is
    [B, G, R, A] — use GL_BGRA to match the byte layout. */
@@ -768,6 +785,10 @@ static S32 GL_CreateContext(U32 resX, U32 resY) {
     if (!Window_GLMakeCurrent()) {
         return FALSE;
     }
+    if (!GL_LoadEntryPoints()) {
+        Window_DestroyGLContext();
+        return FALSE;
+    }
 
     Log_Info("[GL] Initializing renderer (%ux%u)...", resX, resY);
 
@@ -1238,11 +1259,10 @@ static void GL_TargetRestoreTerrain(void) {
     glDepthMask(GL_TRUE);
 }
 
-/* Present pacing for the GL swapchain (the backend shares SDL's window, so
-   the interval belongs to the context GL_MakeCurrent selected). */
+/* Present pacing for the GL swapchain: the interval belongs to the context. */
 static void GL_SetVSync(S32 enabled) {
     if (Window_GLMakeCurrent()) {
-        SDL_GL_SetSwapInterval(enabled ? 1 : 0);
+        Window_GLSetSwapInterval(enabled ? 1 : 0);
     }
 }
 
@@ -1887,47 +1907,23 @@ static void GL_ClearBackbuffer(void) {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
 
-    /* Compute letterbox viewport to maintain the game's aspect ratio,
-       matching the SW renderer's SDL_LOGICAL_PRESENTATION_LETTERBOX. */
-    SDL_Window *win = Window_GetSDLWindow();
-    int winW = (int)s_texWidth, winH = (int)s_texHeight;
-    if (win) {
-        SDL_GetWindowSize(win, &winW, &winH);
+    /* The frame keeps its aspect in the window, centred with black bars, in
+       the rectangle the window maps the pointer back through. The drawable
+       is in pixels, which a high-density display makes more than the
+       window's points. */
+    U32 winW = s_texWidth;
+    U32 winH = s_texHeight;
+    if (!Window_DrawableSize(&winW, &winH)) {
+        winW = s_texWidth;
+        winH = s_texHeight;
     }
-    const U32 width = s_texWidth;
-    const U32 height = s_texHeight;
+    const PlatformRect box = Platform_Letterbox(winW, winH, s_texWidth, s_texHeight);
 
     /* Clear the default framebuffer to black (for letterbox bars). */
-    glViewport(0, 0, winW, winH);
+    glViewport(0, 0, (GLsizei)winW, (GLsizei)winH);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
-
-    /* Compute the largest centred rectangle that preserves aspect ratio. */
-    int vpX, vpY, vpW, vpH;
-    {
-        double windowAspect = (double)winW / (double)winH;
-        double contentAspect = (double)width / (double)height;
-        if (windowAspect > contentAspect) {
-            /* Window wider than content → pillarbox */
-            vpH = winH;
-            vpW = (int)((double)winH * contentAspect + 0.5);
-            vpW = (vpW + 1) & ~1;
-            if (vpW > winW)
-                vpW = winW;
-            vpX = (winW - vpW) / 2;
-            vpY = 0;
-        } else {
-            /* Window taller than content → letterbox */
-            vpW = winW;
-            vpH = (int)((double)winW / contentAspect + 0.5);
-            vpH = (vpH + 1) & ~1;
-            if (vpH > winH)
-                vpH = winH;
-            vpX = 0;
-            vpY = (winH - vpH) / 2;
-        }
-    }
-    glViewport(vpX, vpY, vpW, vpH);
+    glViewport(box.x, box.y, box.w, box.h);
 }
 
 static void GL_DrawPresentQuad(S32 which, S32 linear, S32 opaqueX0,

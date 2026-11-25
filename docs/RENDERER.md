@@ -51,7 +51,7 @@ per-API blocks with `##ifdef GL_ES` / `##ifdef GL_CORE` / `##ifdef SDL3GPU` /
   and allocates no terrain depth snapshot (restore never sampled it). The
   same dialect builds on a desktop host with `-DLBA2_GLES2=ON`, where an EGL
   context runs the exact code Android does.
-- **SDL3 GPU** (`../LIB386/SDL3GPU/`) filters the shared sources and
+- **SDL3 GPU** (`../LIB386/PLATFORM/SDL3/GPU/`) filters the shared sources and
   cross-compiles them to SPIR-V and (with shadercross/spirv-cross + dxc)
   MSL/DXIL at build time; a device selects its format at runtime and builds
   the CLUT and present pipelines from it. It runs the same draw path as GL
@@ -72,7 +72,7 @@ per-API blocks with `##ifdef GL_ES` / `##ifdef GL_CORE` / `##ifdef SDL3GPU` /
 `USE_GPURENDERER`; a `GPURENDERER=OFF` build has no GPU references at all.
 
 Which shader formats that build embeds depends on what the configure finds:
-[../LIB386/SDL3GPU/CMakeLists.txt](../LIB386/SDL3GPU/CMakeLists.txt) writes
+[../LIB386/PLATFORM/SDL3/GPU/CMakeLists.txt](../LIB386/PLATFORM/SDL3/GPU/CMakeLists.txt) writes
 `sdl3gpu_shader_formats.h`, and the device-create mask plus the shader table
 are built from it. SPIR-V wherever a GLSL compiler exists, MSL wherever a
 SPIR-V cross-compiler exists as well, DXIL on Windows only when `dxc` or

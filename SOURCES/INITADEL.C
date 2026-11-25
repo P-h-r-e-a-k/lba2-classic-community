@@ -377,20 +377,15 @@ void InitAdeline(S32 argc, char *argv[]) {
 #ifdef USE_GPURENDERER
         /* GPU renderer selection for this boot: the cfg "Renderer" key normally,
            LBA2_GPU_RENDERER=opengl|sdl3gpu as a one-run dev override.
-           Absent or unrecognised keeps the software rasterizer. When a GPU
-           backend is requested the window must be created with the OpenGL flag
-           already set for the GL backend — an SDL_GL_CreateContext cannot attach
-           to a plain window afterwards — so the choice has to be made before
-           InitGraphics below. */
+           Absent or unrecognised keeps the software rasterizer. The window is
+           made with the surface the backend draws through, so the choice is made
+           before InitGraphics below. */
         const GpuRendererBackendId bootBackend = Renderer_LoadBootChoice();
-        const bool reqOpengl = (bootBackend == GPU_RENDERER_BACKEND_OPENGL);
+        Renderer_PrepareBootSurface(bootBackend);
         /* The player's stored GPU render scale, read in the same before-
            InitGraphics window; it does not shape the window, so it is stashed
            here and applied to the backend below once it is up. */
         RenderQuality = Renderer_LoadBootQuality();
-#else
-        /* GPU renderer not built (GPURENDERER=OFF): a plain window. */
-        const bool reqOpengl = false;
 #endif
         /* A window can be refused for a reason that passes: on Android the
            surface belongs to whatever is in front, so the All Files Access
@@ -399,12 +394,12 @@ void InitAdeline(S32 argc, char *argv[]) {
            same call succeeds the moment the player is back. Desktop does not
            have that state and does not wait. */
         U32 waitedMs = 0;
-        bool graphicsUp = InitGraphics(reqResX, reqResY, reqFullscreen, reqOpengl);
+        bool graphicsUp = InitGraphics(reqResX, reqResY, reqFullscreen);
         while (!graphicsUp && Window_CanLoseNativeWindow() &&
                waitedMs < BOOT_WINDOW_WAIT_MS) {
             g_platform.system.delay_ms(BOOT_WINDOW_POLL_MS);
             waitedMs += BOOT_WINDOW_POLL_MS;
-            graphicsUp = InitGraphics(reqResX, reqResY, reqFullscreen, reqOpengl);
+            graphicsUp = InitGraphics(reqResX, reqResY, reqFullscreen);
         }
         if (!graphicsUp) {
             /* Naming the mode alone sent a player hunting a display problem
@@ -424,14 +419,8 @@ void InitAdeline(S32 argc, char *argv[]) {
         if (bootBackend != GPU_RENDERER_BACKEND_NONE) {
             /* The renderer is opt-in; init failure falls back to software, so a
                window that cannot host the requested backend keeps the game
-               playable. The SDL3 GPU device refuses the window InitGraphics
-               built for the software path (it carries an SDL_Renderer), so that
-               backend reshapes the window before claiming it — the same reshape
-               the Display menu does at runtime, without which a stored
-               "Renderer" of sdl3gpu never came up. GL already got its OpenGL
-               flag from InitGraphics. */
-            if (Renderer_InitBootBackend(bootBackend, reqResX, reqResY,
-                                         reqFullscreen)) {
+               playable. */
+            if (Renderer_InitBootBackend(bootBackend, reqResX, reqResY)) {
                 atexit(GpuRenderer_Shutdown);
                 /* The stored render scale applies to whichever backend came up;
                    a software fallback has no GPU target and ignores it. */

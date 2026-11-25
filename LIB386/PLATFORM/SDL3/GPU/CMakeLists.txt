@@ -1,4 +1,4 @@
-# SDL3 GPU renderer backend (LIB386/SDL3GPU). Renders via SDL3's GPU API,
+# SDL3 GPU renderer backend (LIB386/PLATFORM/SDL3/GPU). Renders via SDL3's GPU API,
 # whose backends each require a different shader format:
 #   - Vulkan:  SPIR-V, produced by glslangValidator/glslang/glslc (-V) from the
 #              filtered COMMON GLSL (existing pipeline).
@@ -104,7 +104,7 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sdl3gpu_shader_formats.h"
 # markers. Filter for SPIR-V (plain GLSL, literal-first #version 450) before
 # compiling; the SDL3GPU marker keeps the set-1/2/3 binding layout that the
 # SDL3-GPU pipeline layout uses.
-set(SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../COMMON")
+set(SHADER_DIR "${CMAKE_SOURCE_DIR}/LIB386/COMMON")
 
 set(SPV_GENERATED)
 set(MSL_GENERATED)
@@ -264,7 +264,8 @@ add_library(gs3 RENDER_SDL3GPU.CPP ${SPV_GENERATED} ${MSL_GENERATED} ${DXIL_GENE
 
 target_include_directories(gs3 PUBLIC ${CMAKE_SOURCE_DIR}/LIB386/H)
 target_include_directories(gs3 PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(gs3 PRIVATE SDL3::SDL3)
+target_link_libraries(gs3 PRIVATE ${_SDL3_TARGET})
+target_compile_definitions(gs3 PRIVATE SDL_DISABLE_OLD_NAMES)
 
 set_target_properties(gs3 PROPERTIES
         CXX_STANDARD 98

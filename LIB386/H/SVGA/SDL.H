@@ -34,6 +34,11 @@ void GpuPresentSetVSync(S32 enabled);
 // dependency on a specific renderer.
 S32 GpuPresentIsActive(void);
 
+// The live palette as 0xAARRGGBB entries (all opaque), rebuilt on each call:
+// the table GPU-drawn content resolves palette indices through, so it shows
+// the colours the frame does.
+const U32 *GL_GetPaletteLUT(void);
+
 #ifdef __cplusplus
 }
 #endif

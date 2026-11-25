@@ -23,10 +23,10 @@
 // single command buffer, from the first upload or triangle draw through the
 // overlay composite, which is where the frame is submitted.
 //──────────────────────────────────────────────────────────────────────────
+#include "../PRIVATE.H" /* SDL3_NativeWindow: the window this renderer claims */
+
 #include <SDL3/SDL_gpu.h>
 
-#include <SYSTEM/LOG.H>
-#include <SYSTEM/WINDOW.H>
 #include <GPU/GPURENDERER_BACKEND.H>
 
 #include <string.h>
@@ -35,7 +35,7 @@
 #include "sdl3gpu_shader_formats.h"
 
 //──────────────────────────────────────────────────────────────────────────
-// Embedded shaders produced by the build (LIB386/SDL3GPU/CMakeLists.txt).
+// Embedded shaders produced by the build (LIB386/PLATFORM/SDL3/GPU/CMakeLists.txt).
 // Each format may be compiled out when the toolchain is missing; the
 // catalog below then carries a zero-length entry for it.
 //──────────────────────────────────────────────────────────────────────────
@@ -335,7 +335,7 @@ static SDL_GPUShader *S3_CreateShader(const char *name,
     const S3ShaderBlob *blob = S3_FindBlob(name);
     SDL_GPUShaderCreateInfo ci;
     if (blob == NULL || blob->size == 0) {
-        Log_Warn("[SDL3GPU] shader %s not embedded", name);
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] shader %s not embedded", name);
         return NULL;
     }
     SDL_zero(ci);
@@ -350,7 +350,7 @@ static SDL_GPUShader *S3_CreateShader(const char *name,
     {
         SDL_GPUShader *sh = SDL_CreateGPUShader(s_device, &ci);
         if (sh == NULL) {
-            Log_Warn("[SDL3GPU] shader %s create failed: %s", name,
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] shader %s create failed: %s", name,
                      SDL_GetError());
         }
         return sh;
@@ -463,7 +463,7 @@ static SDL_GPUGraphicsPipeline *S3_CreateClutPipeline(SDL_GPUShader *vs,
 
     pipe = SDL_CreateGPUGraphicsPipeline(s_device, &ci);
     if (pipe == NULL) {
-        Log_Warn("[SDL3GPU] CLUT pipeline (dt=%d dw=%d bl=%d) failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] CLUT pipeline (dt=%d dw=%d bl=%d) failed: %s",
                  (int)depthTest, (int)depthWrite, (int)blend, SDL_GetError());
     }
     return pipe;
@@ -543,7 +543,7 @@ static SDL_GPUGraphicsPipeline *S3_CreatePresentPipeline(SDL_GPUShader *vs,
 
     pipe = SDL_CreateGPUGraphicsPipeline(s_device, &ci);
     if (pipe == NULL) {
-        Log_Warn("[SDL3GPU] present pipeline (blend=%d) failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] present pipeline (blend=%d) failed: %s",
                  (int)blend, SDL_GetError());
     }
     return pipe;
@@ -615,7 +615,7 @@ static S32 S3_CreateSamplers(void) {
     ci.max_lod = 0.0f;
     s_samplerNearest = SDL_CreateGPUSampler(s_device, &ci);
     if (s_samplerNearest == NULL) {
-        Log_Warn("[SDL3GPU] nearest sampler failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] nearest sampler failed: %s", SDL_GetError());
         return FALSE;
     }
 
@@ -623,7 +623,7 @@ static S32 S3_CreateSamplers(void) {
     ci.mag_filter = SDL_GPU_FILTER_LINEAR;
     s_samplerLinear = SDL_CreateGPUSampler(s_device, &ci);
     if (s_samplerLinear == NULL) {
-        Log_Warn("[SDL3GPU] linear sampler failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] linear sampler failed: %s", SDL_GetError());
         return FALSE;
     }
     return TRUE;
@@ -655,7 +655,7 @@ static S32 S3_CreateTextures(void) {
         S3_CreateTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, 256, 1);
     if (s_atlasTex == NULL || s_clutTex == NULL || s_paletteTex == NULL ||
         s_clutPaletteTex == NULL) {
-        Log_Warn("[SDL3GPU] fixed texture create failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] fixed texture create failed: %s", SDL_GetError());
         return FALSE;
     }
     return TRUE;
@@ -724,7 +724,7 @@ static S32 S3_UploadTextureRegion(SDL_GPUTexture *tex, const void *data,
     if (s_frameCmd == NULL) {
         s_frameCmd = SDL_AcquireGPUCommandBuffer(s_device);
         if (s_frameCmd == NULL) {
-            Log_Warn("[SDL3GPU] command buffer acquire failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] command buffer acquire failed: %s",
                      SDL_GetError());
             return FALSE;
         }
@@ -736,7 +736,7 @@ static S32 S3_UploadTextureRegion(SDL_GPUTexture *tex, const void *data,
 
     mapped = S3_MapStaging(size);
     if (mapped == NULL) {
-        Log_Warn("[SDL3GPU] transfer buffer create failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] transfer buffer create failed: %s", SDL_GetError());
         return FALSE;
     }
     if (pitch == rowBytes) {
@@ -842,7 +842,7 @@ static S32 S3_EnsureReadbackTb(SDL_GPUTransferBuffer **tb, U32 *capacity,
     tci.size = bytes;
     *tb = SDL_CreateGPUTransferBuffer(s_device, &tci);
     if (*tb == NULL) {
-        Log_Warn("[SDL3GPU] readback transfer buffer create failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] readback transfer buffer create failed: %s",
                  SDL_GetError());
         return FALSE;
     }
@@ -890,7 +890,7 @@ static S32 S3_TargetReadDepth(void *depthDst, U32 width, U32 height) {
     if (s_frameCmd == NULL) {
         s_frameCmd = SDL_AcquireGPUCommandBuffer(s_device);
         if (s_frameCmd == NULL) {
-            Log_Warn("[SDL3GPU] command buffer acquire failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] command buffer acquire failed: %s",
                      SDL_GetError());
             return FALSE;
         }
@@ -926,11 +926,11 @@ static S32 S3_TargetReadDepth(void *depthDst, U32 width, U32 height) {
     s_frameCmd = NULL;
     s_targetPass = NULL;
     if (fence == NULL) {
-        Log_Warn("[SDL3GPU] readback submit failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] readback submit failed: %s", SDL_GetError());
         return FALSE;
     }
     if (!SDL_WaitForGPUFences(s_device, true, &fence, 1)) {
-        Log_Warn("[SDL3GPU] readback wait failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] readback wait failed: %s", SDL_GetError());
         SDL_ReleaseGPUFence(s_device, fence);
         return FALSE;
     }
@@ -938,7 +938,7 @@ static S32 S3_TargetReadDepth(void *depthDst, U32 width, U32 height) {
 
     mapped = SDL_MapGPUTransferBuffer(s_device, s_readbackDepthTb, false);
     if (mapped == NULL) {
-        Log_Warn("[SDL3GPU] depth readback map failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] depth readback map failed: %s", SDL_GetError());
         return FALSE;
     }
     samples = (U16 *)depthDst;
@@ -980,7 +980,7 @@ static S32 S3_TargetReadColor(void *colorDst, U32 width, U32 height) {
     if (s_frameCmd == NULL) {
         s_frameCmd = SDL_AcquireGPUCommandBuffer(s_device);
         if (s_frameCmd == NULL) {
-            Log_Warn("[SDL3GPU] command buffer acquire failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] command buffer acquire failed: %s",
                      SDL_GetError());
             return FALSE;
         }
@@ -1014,12 +1014,12 @@ static S32 S3_TargetReadColor(void *colorDst, U32 width, U32 height) {
     s_frameCmd = NULL;
     s_targetPass = NULL;
     if (fence == NULL) {
-        Log_Warn("[SDL3GPU] colour readback submit failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] colour readback submit failed: %s",
                  SDL_GetError());
         return FALSE;
     }
     if (!SDL_WaitForGPUFences(s_device, true, &fence, 1)) {
-        Log_Warn("[SDL3GPU] colour readback wait failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] colour readback wait failed: %s",
                  SDL_GetError());
         SDL_ReleaseGPUFence(s_device, fence);
         return FALSE;
@@ -1028,7 +1028,7 @@ static S32 S3_TargetReadColor(void *colorDst, U32 width, U32 height) {
 
     mapped = SDL_MapGPUTransferBuffer(s_device, s_readbackDepthTb, false);
     if (mapped == NULL) {
-        Log_Warn("[SDL3GPU] colour readback map failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] colour readback map failed: %s",
                  SDL_GetError());
         return FALSE;
     }
@@ -1063,7 +1063,7 @@ static S32 S3_TargetSnapshotTerrain(void) {
     if (s_frameCmd == NULL) {
         s_frameCmd = SDL_AcquireGPUCommandBuffer(s_device);
         if (s_frameCmd == NULL) {
-            Log_Warn("[SDL3GPU] command buffer acquire failed (terrain "
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] command buffer acquire failed (terrain "
                      "snapshot): %s",
                      SDL_GetError());
             return FALSE;
@@ -1103,7 +1103,7 @@ static void S3_TargetRestoreTerrain(void) {
     if (s_frameCmd == NULL) {
         s_frameCmd = SDL_AcquireGPUCommandBuffer(s_device);
         if (s_frameCmd == NULL) {
-            Log_Warn("[SDL3GPU] command buffer acquire failed (terrain "
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] command buffer acquire failed (terrain "
                      "restore): %s",
                      SDL_GetError());
             return;
@@ -1131,7 +1131,7 @@ static S32 S3_CreateBuffers(void) {
     ci.size = (U32)(S3_BATCH_MAX_VERTS * S3_VERTEX_STRIDE);
     s_batchVbo = SDL_CreateGPUBuffer(s_device, &ci);
     if (s_batchVbo == NULL) {
-        Log_Warn("[SDL3GPU] batch vertex buffer failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] batch vertex buffer failed: %s", SDL_GetError());
         return FALSE;
     }
     s_batchVboBytes = ci.size;
@@ -1139,12 +1139,12 @@ static S32 S3_CreateBuffers(void) {
     ci.size = (U32)sizeof(s_quadVerts);
     s_quadVbo = SDL_CreateGPUBuffer(s_device, &ci);
     if (s_quadVbo == NULL) {
-        Log_Warn("[SDL3GPU] quad vertex buffer failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] quad vertex buffer failed: %s", SDL_GetError());
         return FALSE;
     }
     if (!S3_UploadBufferOnce(s_quadVbo, s_quadVerts,
                              (U32)sizeof(s_quadVerts))) {
-        Log_Warn("[SDL3GPU] quad upload failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] quad upload failed: %s", SDL_GetError());
         return FALSE;
     }
     return TRUE;
@@ -1156,9 +1156,9 @@ static S32 S3_CreateBuffers(void) {
 static S32 S3_CreateContext(U32 resX, U32 resY) {
     SDL_GPUShaderFormat formats = 0;
 
-    s_window = Window_GetSDLWindow();
+    s_window = SDL3_NativeWindow();
     if (s_window == NULL) {
-        Log_Warn("[SDL3GPU] no host window to claim");
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] no host window to claim");
         return FALSE;
     }
     s_resX = resX;
@@ -1179,7 +1179,7 @@ static S32 S3_CreateContext(U32 resX, U32 resY) {
     formats |= SDL_GPU_SHADERFORMAT_DXIL;
 #endif
     if (formats == 0) {
-        Log_Warn("[SDL3GPU] no embedded shaders (is glslangValidator present "
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] no embedded shaders (is glslangValidator present "
                  "at configure time?)");
         return FALSE;
     }
@@ -1188,12 +1188,12 @@ static S32 S3_CreateContext(U32 resX, U32 resY) {
        Apple). Debug mode off. */
     s_device = SDL_CreateGPUDevice(formats, false, NULL);
     if (s_device == NULL) {
-        Log_Warn("[SDL3GPU] SDL_CreateGPUDevice failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] SDL_CreateGPUDevice failed: %s", SDL_GetError());
         return FALSE;
     }
 
     if (!SDL_ClaimWindowForGPUDevice(s_device, s_window)) {
-        Log_Warn("[SDL3GPU] SDL_ClaimWindowForGPUDevice failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] SDL_ClaimWindowForGPUDevice failed: %s",
                  SDL_GetError());
         S3_DestroyContext();
         return FALSE;
@@ -1206,7 +1206,7 @@ static S32 S3_CreateContext(U32 resX, U32 resY) {
 
     s_shaderFormat = S3_SelectShaderFormat();
     if (s_shaderFormat == 0) {
-        Log_Warn("[SDL3GPU] device supports no embedded shader format");
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] device supports no embedded shader format");
         S3_DestroyContext();
         return FALSE;
     }
@@ -1217,7 +1217,7 @@ static S32 S3_CreateContext(U32 resX, U32 resY) {
         return FALSE;
     }
 
-    Log_Debug("[SDL3GPU] context ready (%ux%u, swapchain 0x%X)",
+    Platform_Log(PLATFORM_LOG_DEBUG, "[SDL3GPU] context ready (%ux%u, swapchain 0x%X)",
               (unsigned)resX, (unsigned)resY, (unsigned)s_swapchainFormat);
     return TRUE;
 }
@@ -1395,7 +1395,7 @@ static S32 S3_TargetCreate(U32 width, U32 height) {
     ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     s_targetColor = SDL_CreateGPUTexture(s_device, &ci);
     if (s_targetColor == NULL) {
-        Log_Warn("[SDL3GPU] color target create failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] color target create failed: %s", SDL_GetError());
         return FALSE;
     }
 
@@ -1403,7 +1403,7 @@ static S32 S3_TargetCreate(U32 width, U32 height) {
     ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
     s_targetDepth = SDL_CreateGPUTexture(s_device, &ci);
     if (s_targetDepth == NULL) {
-        Log_Warn("[SDL3GPU] depth target create failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] depth target create failed: %s", SDL_GetError());
         SDL_ReleaseGPUTexture(s_device, s_targetColor);
         s_targetColor = NULL;
         return FALSE;
@@ -1415,7 +1415,7 @@ static S32 S3_TargetCreate(U32 width, U32 height) {
     ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     s_terrainColor = SDL_CreateGPUTexture(s_device, &ci);
     if (s_terrainColor == NULL) {
-        Log_Warn("[SDL3GPU] terrain color target create failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] terrain color target create failed: %s",
                  SDL_GetError());
         SDL_ReleaseGPUTexture(s_device, s_targetColor);
         SDL_ReleaseGPUTexture(s_device, s_targetDepth);
@@ -1428,7 +1428,7 @@ static S32 S3_TargetCreate(U32 width, U32 height) {
     ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
     s_terrainDepth = SDL_CreateGPUTexture(s_device, &ci);
     if (s_terrainDepth == NULL) {
-        Log_Warn("[SDL3GPU] terrain depth target create failed: %s",
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] terrain depth target create failed: %s",
                  SDL_GetError());
         SDL_ReleaseGPUTexture(s_device, s_terrainColor);
         SDL_ReleaseGPUTexture(s_device, s_targetColor);
@@ -1571,7 +1571,7 @@ static void S3_TexUpdateBricks(const void *rg, U32 width, U32 height) {
         s_brickTex =
             S3_CreateTexture(SDL_GPU_TEXTUREFORMAT_R8G8_UNORM, width, height);
         if (s_brickTex == NULL) {
-            Log_Warn("[SDL3GPU] brick texture create failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] brick texture create failed: %s",
                      SDL_GetError());
             s_brickTexW = 0;
             s_brickTexH = 0;
@@ -1597,7 +1597,7 @@ static void S3_TexUpdateSprites(const void *rg, U32 width, U32 height) {
         s_spriteTex =
             S3_CreateTexture(SDL_GPU_TEXTUREFORMAT_R8G8_UNORM, width, height);
         if (s_spriteTex == NULL) {
-            Log_Warn("[SDL3GPU] sprite texture create failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] sprite texture create failed: %s",
                      SDL_GetError());
             s_spriteTexW = 0;
             s_spriteTexH = 0;
@@ -1619,7 +1619,7 @@ static void S3_TexUpdateTransPal(const void *lum) {
         s_transPalTex =
             S3_CreateTexture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, 256, 256);
         if (s_transPalTex == NULL) {
-            Log_Warn("[SDL3GPU] blend table texture create failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] blend table texture create failed: %s",
                      SDL_GetError());
             return;
         }
@@ -1644,7 +1644,7 @@ static void S3_TexUpdateBlendLog(const void *rg, U32 width, U32 height) {
         s_blendLogTex =
             S3_CreateTexture(SDL_GPU_TEXTUREFORMAT_R8G8_UNORM, width, height);
         if (s_blendLogTex == NULL) {
-            Log_Warn("[SDL3GPU] blend log texture create failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] blend log texture create failed: %s",
                      SDL_GetError());
             s_blendLogW = 0;
             s_blendLogH = 0;
@@ -1702,7 +1702,7 @@ static S32 S3_TargetCopyColorRect(U32 x, U32 y, U32 width, U32 height) {
     if (s_frameCmd == NULL) {
         s_frameCmd = SDL_AcquireGPUCommandBuffer(s_device);
         if (s_frameCmd == NULL) {
-            Log_Warn("[SDL3GPU] copy rect command buffer acquire failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] copy rect command buffer acquire failed: %s",
                      SDL_GetError());
             return FALSE;
         }
@@ -1719,7 +1719,7 @@ static S32 S3_TargetCopyColorRect(U32 x, U32 y, U32 width, U32 height) {
         s_blendDstTex =
             S3_CreateTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, tw, th);
         if (s_blendDstTex == NULL) {
-            Log_Warn("[SDL3GPU] blend dst texture create failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] blend dst texture create failed: %s",
                      SDL_GetError());
             s_blendDstW = 0;
             s_blendDstH = 0;
@@ -1767,7 +1767,7 @@ static void S3_TexUpdatePresent(const void *pixels, U32 pitch, U32 width,
                                      : SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
                              width, height);
         if (s_overlayTex == NULL) {
-            Log_Warn("[SDL3GPU] overlay texture create failed: %s",
+            Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] overlay texture create failed: %s",
                      SDL_GetError());
             s_overlayW = 0;
             s_overlayH = 0;
@@ -1858,7 +1858,7 @@ static S32 S3_EnsureBatchBuffer(U32 bytes) {
     ci.size = newSize;
     grown = SDL_CreateGPUBuffer(s_device, &ci);
     if (grown == NULL) {
-        Log_Warn("[SDL3GPU] batch buffer grow failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] batch buffer grow failed: %s", SDL_GetError());
         return FALSE;
     }
     if (s_batchVbo != NULL) {
@@ -1952,7 +1952,7 @@ static void S3_FlushDraws(void) {
 
     mapped = S3_MapStaging(bytes);
     if (mapped == NULL) {
-        Log_Warn("[SDL3GPU] batch staging failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] batch staging failed: %s", SDL_GetError());
         s_drawCount = 0;
         s_frameVertCount = 0;
         return;
@@ -2275,7 +2275,7 @@ static void S3_ClearBackbuffer(void) {
 
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(s_frameCmd, s_window,
                                                &swapchainTex, &sw, &sh)) {
-        Log_Warn("[SDL3GPU] swapchain acquire failed: %s", SDL_GetError());
+        Platform_Log(PLATFORM_LOG_WARN, "[SDL3GPU] swapchain acquire failed: %s", SDL_GetError());
         S3_CancelFrame();
         return;
     }

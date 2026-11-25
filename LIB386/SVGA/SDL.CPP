@@ -6,6 +6,8 @@
 #include <SYSTEM/WINDOW.H>
 
 #include <PLATFORM/PLATFORM.H>
+#include <PLATFORM/STAGING_BUFFER.H>
+#include <SVGA/SDL.H>
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +32,21 @@ static PrePresentFn s_prePresent = NULL;
 static PrePresentFn s_overlayPrePresent = NULL;
 static PresentTimingFn s_presentBegin = NULL;
 static PresentTimingFn s_presentEnd = NULL;
+static PrePresentNeedsArgbFn s_prePresentNeedsArgb = NULL;
+static PrePresentNeedsArgbFn s_overlayPrePresentNeedsArgb = NULL;
+
+/* The GPU renderer's present seam, registered while a backend is live and NULL
+   on the software path. Reached through pointers rather than called, so this
+   library has no GPU dependency: the ASM equivalence tests link it without one. */
+static GpuPresentFn s_gpuPresent = NULL;
+static GpuIsActiveFn s_gpuIsActive = NULL;
+/* Held here so a choice made before the renderer existed reaches it the moment
+   it registers. */
+static GpuVSyncFn s_gpuVSync = NULL;
+static S32 s_gpuVSyncWanted = 1;
+/* The frame in ARGB, for a GPU present that an overlay has to draw on. */
+static StagingBuffer s_gpuArgb = {NULL, 0, 0};
+static U32 s_paletteArgb[PAL_MAX_COLORS];
 
 static void PresentFrame();
 
@@ -46,6 +63,7 @@ bool InitVideo() {
 void EndVideo() { DestroyVideoSurface(); }
 
 void DestroyVideoSurface() {
+    StagingBufferFree(&s_gpuArgb);
     if (Phys) {
         free(Phys);
         Phys = NULL;
@@ -161,6 +179,39 @@ void CopyVideoArea(void *dst, const void *src, const U32 tabOffDst[], const T_BO
 
 void SetPrePresentCallback(PrePresentFn fn) { s_prePresent = fn; }
 void SetOverlayPrePresentCallback(PrePresentFn fn) { s_overlayPrePresent = fn; }
+void SetPrePresentNeedsArgb(PrePresentNeedsArgbFn fn) { s_prePresentNeedsArgb = fn; }
+void SetOverlayPrePresentNeedsArgb(PrePresentNeedsArgbFn fn) { s_overlayPrePresentNeedsArgb = fn; }
+
+void SetGpuPresentHooks(GpuPresentFn present, GpuIsActiveFn isActive) {
+    s_gpuPresent = present;
+    s_gpuIsActive = isActive;
+}
+
+S32 GpuPresentIsActive(void) { return (s_gpuIsActive != NULL) ? s_gpuIsActive() : 0; }
+
+void SetGpuVSyncHook(GpuVSyncFn setVSync) {
+    s_gpuVSync = setVSync;
+    if (s_gpuVSync != NULL)
+        s_gpuVSync(s_gpuVSyncWanted);
+}
+
+void GpuPresentSetVSync(S32 enabled) {
+    s_gpuVSyncWanted = enabled ? 1 : 0;
+    if (s_gpuVSync != NULL)
+        s_gpuVSync(s_gpuVSyncWanted);
+}
+
+/* The palette as 0xAARRGGBB, the table the GPU renderer resolves palette
+   indices through, so GPU-drawn content shows the colours the frame does.
+   Entry 0 is opaque here; the renderer makes it see-through where it composes
+   the frame over its own picture. */
+const U32 *GL_GetPaletteLUT(void) {
+    for (S32 i = 0; i < PAL_MAX_COLORS; ++i) {
+        s_paletteArgb[i] = 0xFF000000u | ((U32)paletteRgb[i * 3] << 16) | ((U32)paletteRgb[i * 3 + 1] << 8) |
+                           (U32)paletteRgb[i * 3 + 2];
+    }
+    return s_paletteArgb;
+}
 void SetPresentTimingCallbacks(PresentTimingFn begin, PresentTimingFn end) {
     s_presentBegin = begin;
     s_presentEnd = end;
@@ -173,6 +224,39 @@ static void ApplyOverlays(U32 *pixels, U32 pitch, U32, U32, const U8 *palette) {
         s_overlayPrePresent(pixels, pitch, ModeResX, ModeResY, palette);
 }
 
+/* A GPU backend composes the frame over its own picture, palette index 0 the
+   see-through one. Without an overlay that needs pixels to draw on, the indices
+   go as they are and the renderer resolves the palette. With one, the frame is
+   converted here with entry 0 transparent, drawn on, and handed over in ARGB. */
+static void PresentFrameGpu(const U8 *palette) {
+    const bool needsArgb = (s_prePresentNeedsArgb != NULL && s_prePresentNeedsArgb()) ||
+                           (s_overlayPrePresentNeedsArgb != NULL && s_overlayPrePresentNeedsArgb());
+    if (!needsArgb) {
+        s_gpuPresent(Phys, VideoSurfacePitch(), ModeResX, ModeResY, FALSE, TRUE);
+        return;
+    }
+    U32 *argb = (U32 *)StagingBufferEnsure(&s_gpuArgb, ModeResX, ModeResY);
+    if (argb == NULL) {
+        Log_Error("Unable to allocate the GPU present's ARGB frame at %ux%u", ModeResX, ModeResY);
+        return;
+    }
+    U32 lut[PAL_MAX_COLORS];
+    for (S32 i = 0; i < PAL_MAX_COLORS; ++i) {
+        lut[i] = 0xFF000000u | ((U32)palette[i * 3] << 16) | ((U32)palette[i * 3 + 1] << 8) | (U32)palette[i * 3 + 2];
+    }
+    lut[0] &= 0x00FFFFFFu;
+    const U8 *src = (const U8 *)Phys;
+    for (U32 y = 0; y < ModeResY; ++y) {
+        const U8 *row = src + y * VideoSurfacePitch();
+        U32 *dst = argb + y * ModeResX;
+        for (U32 x = 0; x < ModeResX; ++x)
+            dst[x] = lut[row[x]];
+    }
+    const U32 pitch = ModeResX * (U32)sizeof(U32);
+    ApplyOverlays(argb, pitch, ModeResX, ModeResY, palette);
+    s_gpuPresent(argb, pitch, ModeResX, ModeResY, FALSE, FALSE);
+}
+
 static void PresentFrame() {
     assert(paletteInitialized);
     assert(Phys != NULL);
@@ -180,6 +264,10 @@ static void PresentFrame() {
        table must still describe the pixels already converted for this frame. */
     static U8 framePalette[PAL_MAX_COLORS * 3];
     memcpy(framePalette, paletteRgb, sizeof(framePalette));
+    if (s_gpuPresent != NULL && s_gpuIsActive != NULL && s_gpuIsActive()) {
+        PresentFrameGpu(framePalette);
+        return;
+    }
     /* Log can hold an offscreen destination while only a growing zoom
        rectangle is copied to Phys. Pixels outside that rectangle stay visible. */
     PlatformFrame frame = {

@@ -13,7 +13,7 @@
 #include <SYSTEM/EXIT.H>     /* PathConfigFile (extern char[ADELINE_MAX_PATH]) */
 #include <SYSTEM/FILES.H>    /* ExistsFileOrDir */
 #include <SYSTEM/LOG.H>
-#include <SYSTEM/WINDOW.H> /* Window_RecreateWindowForGL/SW/GPU */
+#include <SYSTEM/WINDOW.H> /* Window_SetSurface */
 #include <GL/RENDER_GL.H>  /* RenderQuality (the GPU scale to replay) */
 #include <SVGA/SCREEN.H>   /* ModeDesiredX/Y — the framebuffer the engine runs at */
 
@@ -86,20 +86,25 @@ S32 Renderer_LoadBootQuality(void) {
     return quality;
 }
 
-/* Which window style a target renderer needs. The three presenters cannot share
-   one window: the software path streams to an SDL_Renderer, the GL path swaps a
-   GL context (requiring the window created with the OpenGL flag), and the SDL3
-   GPU path claims the window for a GPU device — which refuses a window that
-   already has a renderer or GL context. Each transition recreates the window. */
-static bool Renderer_WindowFor(GpuRendererBackendId id, U32 resX, U32 resY,
-                               bool fullscreen) {
+/* The surface a backend draws through. The three cannot share one window (the
+   software present needs the host's own renderer, the GL backend a window made
+   for OpenGL, and a GPU device refuses a window with either), so a change of
+   surface remakes the window. */
+static PlatformSurfaceKind Renderer_SurfaceFor(GpuRendererBackendId id) {
     switch (id) {
     case GPU_RENDERER_BACKEND_OPENGL:
-        return Window_RecreateWindowForGL(resX, resY, fullscreen);
+        return PLATFORM_SURFACE_OPENGL;
     case GPU_RENDERER_BACKEND_SDL3GPU:
-        return Window_RecreateWindowForGPU(resX, resY, fullscreen);
+        return PLATFORM_SURFACE_GPU_DEVICE;
     default:
-        return Window_RecreateWindowForSW(resX, resY, fullscreen);
+        return PLATFORM_SURFACE_SOFTWARE;
+    }
+}
+
+void Renderer_PrepareBootSurface(GpuRendererBackendId id) {
+    if (!Window_SetSurface(Renderer_SurfaceFor(id))) {
+        Log_Warn("Renderer  no surface for '%s' on this host: %s", GpuRenderer_BackendName(id),
+                 g_platform.system.get_error());
     }
 }
 
@@ -119,19 +124,15 @@ S32 Renderer_ApplyChoice(GpuRendererBackendId id) {
 
     const U32 resX = (U32)ModeDesiredX;
     const U32 resY = (U32)ModeDesiredY;
-    const bool fullscreen = GetWindowFullscreen();
 
     /* Drop the backend first so no context/device holds the window while it is
        rebuilt. Shutdown also detaches the present/fill seams, so a half-built
        switch never drives a frame. */
     GpuRenderer_Shutdown();
-
-    if (!Renderer_WindowFor(id, resX, resY, fullscreen)) {
-        /* The target window could not be created: put the present path back on
-           the software window the engine arrived on. */
-        Log_Warn("Renderer  switching to backend %d failed; using software",
-                 (int)id);
-        Window_RecreateWindowForSW(resX, resY, fullscreen);
+    if (!Window_SetSurface(Renderer_SurfaceFor(id))) {
+        /* No window for the target: the platform put a software one back. */
+        Log_Warn("Renderer  switching to backend %d failed: %s; using software", (int)id,
+                 g_platform.system.get_error());
         DisplayRenderer = GPU_RENDERER_BACKEND_NONE;
         return FALSE;
     }
@@ -157,41 +158,27 @@ S32 Renderer_ApplyChoice(GpuRendererBackendId id) {
        usable SDL3 GPU device): revert to software, the same fallback a boot-time
        init failure uses. */
     Log_Warn("Renderer  backend %d failed to start; using software", (int)id);
-    Window_RecreateWindowForSW(resX, resY, fullscreen);
+    Window_SetSurface(PLATFORM_SURFACE_SOFTWARE);
     DisplayRenderer = GPU_RENDERER_BACKEND_NONE;
     return FALSE;
 }
 
-S32 Renderer_InitBootBackend(GpuRendererBackendId id, U32 resX, U32 resY,
-                             bool fullscreen) {
+S32 Renderer_InitBootBackend(GpuRendererBackendId id, U32 resX, U32 resY) {
     if (id == GPU_RENDERER_BACKEND_NONE) {
         return TRUE;
     }
-
-    /* The SDL3 GPU device refuses a window that already carries the software
-       path's SDL_Renderer and streaming texture, so that backend needs the same
-       plain window the runtime switch recreates for before it can claim one. GL
-       needs no reshape: InitGraphics was told to create its window with the
-       OpenGL flag from the boot choice (see Renderer_WindowFor). */
-    if (id == GPU_RENDERER_BACKEND_SDL3GPU &&
-        !Window_RecreateWindowForGPU(resX, resY, fullscreen)) {
-        Log_Warn("Renderer  could not prepare a window for '%s'; using software",
-                 GpuRenderer_BackendName(id));
+    /* Renderer_PrepareBootSurface had the window made with this backend's
+       surface; a host without one made it software instead. */
+    if (Window_Surface() != Renderer_SurfaceFor(id)) {
+        Log_Warn("Renderer  requested '%s' has no surface here; using software", GpuRenderer_BackendName(id));
         return FALSE;
     }
-
     if (GpuRenderer_Init(id, resX, resY)) {
         DisplayRenderer = (S32)id;
         return TRUE;
     }
-
-    Log_Warn("Renderer  requested '%s' unavailable; using software",
-             GpuRenderer_BackendName(id));
-    if (id == GPU_RENDERER_BACKEND_SDL3GPU) {
-        /* The software window was torn down for the GPU reshape; put the SW
-           present path back so a failed GPU init keeps the game playable. */
-        Window_RecreateWindowForSW(resX, resY, fullscreen);
-    }
+    Log_Warn("Renderer  requested '%s' unavailable; using software", GpuRenderer_BackendName(id));
+    Window_SetSurface(PLATFORM_SURFACE_SOFTWARE);
     DisplayRenderer = GPU_RENDERER_BACKEND_NONE;
     return FALSE;
 }
