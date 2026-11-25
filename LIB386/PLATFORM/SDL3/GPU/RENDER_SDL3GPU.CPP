@@ -317,6 +317,7 @@ static SDL_GPUShaderFormat S3_SelectShaderFormat(void) {
         return SDL_GPU_SHADERFORMAT_DXIL;
     }
 #endif
+    (void)supported; /* a build that embeds no shader format has none to offer */
     return 0;
 }
 

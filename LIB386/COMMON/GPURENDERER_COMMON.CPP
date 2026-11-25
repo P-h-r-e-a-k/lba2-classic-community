@@ -607,7 +607,7 @@ static void Common_PunchSpriteLog(const GpuBrickRect *rect, S32 x0, S32 y0,
                                   S32 cx0, S32 cy0, S32 cx1, S32 cy1) {
     S32 y;
 
-    if (Log == NULL || s_spriteAtlasData == NULL || TabOffLine == NULL) {
+    if (Log == NULL || s_spriteAtlasData == NULL) {
         return;
     }
     for (y = cy0; y <= cy1; y++) {
@@ -1297,8 +1297,7 @@ S32 GpuRenderer_DrawScaleSprite(S32 x, S32 y, S32 factorx, S32 factory,
     S32 walkOk;
     S32 row;
 
-    if (!s_active || !GpuScene || bank == NULL || Log == NULL ||
-        TabOffLine == NULL) {
+    if (!s_active || !GpuScene || bank == NULL || Log == NULL) {
         return 0;
     }
 
@@ -1451,7 +1450,7 @@ S32 GpuRenderer_DrawFlowDot(S32 x, S32 y, U8 coul, U16 zoTop, U16 zoBot) {
     GpuVertex *v;
     S32 row;
 
-    if (!s_active || !GpuScene || Log == NULL || TabOffLine == NULL) {
+    if (!s_active || !GpuScene || Log == NULL) {
         return 0;
     }
     /* BoxFlow's own clip test: a dot it would not touch is consumed here
@@ -1581,7 +1580,7 @@ S32 GpuRenderer_DrawBlendSprite(S32 x, S32 y, S32 factorx, S32 factory,
     S32 col;
 
     if (!s_active || !GpuScene || bank == NULL || transPal == NULL ||
-        Log == NULL || TabOffLine == NULL) {
+        Log == NULL) {
         return 0;
     }
     if (s_backend->TexUpdateTransPal == NULL ||
@@ -1745,7 +1744,7 @@ S32 GpuRenderer_DrawHudText(S32 x, S32 y, const char *str) {
     U32 row;
 
     if (!s_active || !GpuScene || str == NULL || PtrFont == NULL ||
-        Log == NULL || TabOffLine == NULL) {
+        Log == NULL) {
         return 0;
     }
     if (s_overlayOpaqueX1 > s_overlayOpaqueX0 &&
