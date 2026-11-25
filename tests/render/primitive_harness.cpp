@@ -25,6 +25,9 @@ int g_failures = 0;
 
 // The pol_work fillers have C linkage (POLY.H wraps them in extern "C").
 extern "C" {
+// No GPU here: every sphere and line goes to the software spies below.
+S32 Fill_Poly_GpuOnly(S32, S32, S32, Struc_Point *) { return 0; }
+
 void Fill_Sphere(S32 type, S32 col, S32 cx, S32 cy, S32 rayon, S32 /*z*/) {
     g_spy.sphere_calls++;
     g_spy.sphere_type = type;

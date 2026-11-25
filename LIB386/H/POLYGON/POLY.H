@@ -188,6 +188,13 @@ typedef S32 (*FillPolyHookFn)(S32 Type_Poly, S32 Color_Poly, S32 Nb_Points,
                               Struc_Point *Ptr_Points);
 void Fill_Poly_SetHook(FillPolyHookFn hook);
 
+/* The fill hook alone: non-zero when the GPU took the polygon, 0 when no hook
+   is set or it declined, and the caller then draws its own way. For drawing
+   that is not a Fill_Poly call in software (a body's spheres and lines) but
+   has to take its place among the polygons the GPU draws. */
+S32 Fill_Poly_GpuOnly(S32 Type_Poly, S32 Color_Poly, S32 Nb_Points,
+                      Struc_Point *Ptr_Points);
+
 /* Opens/closes the engine's 3D pass (see GPU/GPURENDERER.H
    GpuRenderer_Begin3DPass). While open, non-Z-buffered body polys are offered
    to the fill hook for depth-tested drawing into the offscreen target, and
