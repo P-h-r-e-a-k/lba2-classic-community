@@ -35,12 +35,16 @@ per-API blocks with `##ifdef GL_ES` / `##ifdef GL_CORE` / `##ifdef SDL3GPU` /
   carries its shaders inline and picks the dialect at build time: `USE_GLES2`
   (defined by CMake for Android) selects the `#version 100` GLES header set,
   desktop keeps the `#version 110` GL 2.1 one. The source itself names no
-  platform, so desktop and Android share the draw code. Under the GLES
-  dialect the window asks SDL for an ES 2.0 context
-  (`../LIB386/SYSTEM/WINDOW.CPP`) — a desktop compatibility profile has no
-  EGL config behind it on Android, so the request itself is what makes the
-  backend creatable there — and the fragment shaders take `highp` where the
-  driver offers it, because mediump is fp16 on real mobile GPUs and fp16
+  platform, so desktop and Android share the draw code. It includes no system
+  GL header and links no GL library: `../LIB386/GL/GL_API.H` declares the
+  GL 2.1 / GLES 2.0 subset it uses, and every entry point, GL 1.1's included,
+  is loaded from the context through the platform's `gl` group (see Platform
+  layer below), which also serves Windows, whose system GL library exports
+  only GL 1.1. Under the GLES dialect the platform's OpenGL surface asks for
+  an ES 2.0 context (`../LIB386/PLATFORM/SDL3/WINDOW.CPP`) — a desktop
+  compatibility profile has no EGL config behind it on Android, so the
+  request itself is what makes the backend creatable there — and the
+  fragment shaders take `highp` where the driver offers it, because mediump is fp16 on real mobile GPUs and fp16
   atlas coordinates quantise to whole texels. Two GLES 2.0 gaps are probed
   per context and each has a CPU-side substitute rather than a failed frame:
   a driver with no BGRA texel source (`GL_EXT_texture_format_BGRA8888`)
@@ -51,7 +55,10 @@ per-API blocks with `##ifdef GL_ES` / `##ifdef GL_CORE` / `##ifdef SDL3GPU` /
   and allocates no terrain depth snapshot (restore never sampled it). The
   same dialect builds on a desktop host with `-DLBA2_GLES2=ON`, where an EGL
   context runs the exact code Android does.
-- **SDL3 GPU** (`../LIB386/PLATFORM/SDL3/GPU/`) filters the shared sources and
+- **SDL3 GPU** (`../LIB386/PLATFORM/SDL3/GPU/`) is the SDL3 platform's own
+  GPU renderer, so it is built only with `PLATFORM_BACKEND=sdl3` and the
+  engine reaches it through `g_platform.window.gpu_renderer()`, never by
+  name. It filters the shared sources and
   cross-compiles them to SPIR-V and (with shadercross/spirv-cross + dxc)
   MSL/DXIL at build time; a device selects its format at runtime and builds
   the CLUT and present pipelines from it. It runs the same draw path as GL
@@ -67,9 +74,13 @@ per-API blocks with `##ifdef GL_ES` / `##ifdef GL_CORE` / `##ifdef SDL3GPU` /
 
 ## Build
 
-`-DGPURENDERER=ON` (default) builds the three archives (`gpur`, `gly`,
-`gs3`) and links them into the engine. The engine target compiles with
-`USE_GPURENDERER`; a `GPURENDERER=OFF` build has no GPU references at all.
+`-DGPURENDERER=ON` (default) builds the three archives: `gpur` (the common
+layer) and `gly` (OpenGL) link into the engine, `gs3` (SDL3 GPU) into the
+SDL3 `lba2_platform`, which hands it out through `window.gpu_renderer`. The
+engine target compiles with `USE_GPURENDERER`; a `GPURENDERER=OFF` build has
+no GPU references at all. No target links a GL library: the GL backend loads
+its entry points from the context, and on Windows CMake gives it the
+`__stdcall` convention those entry points use (`LBA2_GL_APIENTRY`).
 
 Which shader formats that build embeds depends on what the configure finds:
 [../LIB386/PLATFORM/SDL3/GPU/CMakeLists.txt](../LIB386/PLATFORM/SDL3/GPU/CMakeLists.txt) writes
@@ -87,6 +98,43 @@ Metal, Vulkan, D3D12 order, so a Windows build that also offers SPIR-V would
 run on Vulkan wherever a driver exists and D3D12 would never be reached; a
 Windows build with no `dxc` keeps SPIR-V, leaving Vulkan as the fallback
 rather than nothing.
+
+## Platform layer
+
+The renderers reach the window only through the platform contract
+([PLATFORM.H](../LIB386/H/PLATFORM/PLATFORM.H), see
+[PLATFORM_ABSTRACTION.md](PLATFORM_ABSTRACTION.md)), so no SDL header or call
+appears outside `../LIB386/PLATFORM/`:
+
+- **Surfaces.** A window carries one `PlatformSurfaceKind`: software (the
+  platform's own `window.present`), OpenGL (a context the GL backend draws
+  through) or GPU device (a bare window the platform's own GPU renderer
+  claims). The three cannot share a window — the software present needs the
+  host's renderer, a GL context a window made for OpenGL, and an SDL3 GPU
+  device refuses a window that carries either — so `window.set_surface`
+  remakes the native window, keeping its size, fullscreen state and title.
+  Called before the window exists it picks the surface the window is created
+  with. A host that cannot make the surface returns false with an error and
+  leaves a software one; the null, SDL2 and UWP platforms make only software
+  surfaces. The engine reaches it through `Window_SetSurface` and
+  `Window_Surface` (`../LIB386/SYSTEM/WINDOW.CPP`); `Renderer_SurfaceFor`
+  (`../SOURCES/RENDER_SWITCH.CPP`) names each backend's surface.
+- **GL context.** The `gl` group (`create_context`, `make_current`,
+  `proc_address`, `swap`, `set_swap_interval`, `destroy_context`) runs the
+  context on an OpenGL surface, behind the `Window_CreateGLContext` /
+  `Window_GLProcAddress` / `Window_GL_SwapWindow` facades. Its dialect,
+  GLES 2.0 or GL 2.1, is the build's `USE_GLES2`, which CMake gives both the
+  GL backend and the SDL3 platform.
+- **Drawable size and letterbox.** A GPU backend's viewport is in drawable
+  pixels (`window.drawable_size`, larger than the window's size on a
+  high-density display). Both backends place the frame in it with
+  `Platform_Letterbox` (`../LIB386/H/PLATFORM/LETTERBOX.H`), the rectangle
+  the SDL3 platform also maps mouse and finger positions through on a GPU
+  surface.
+- **Vsync.** `Window_SetVSync` keeps the wanted state and hands it to the
+  renderer's setter (`Window_SetGpuVSyncHook`), at once and whenever a
+  renderer registers, so the config's choice at boot and a renderer switch
+  both keep it.
 
 ## How the engine plugs in
 
@@ -121,17 +169,17 @@ path untouched and the ASM equivalence tests free of GPU dependencies:
   open (`Fill_Flag_3DPass`, set only by the renderer, so equivalence tests
   and every other `ObjectDisplay` caller — menus' spinning models, holomap,
   credits — keep the software Log path).
-- **Present seam** — `PresentFrame` (`../LIB386/SVGA/SDL.CPP`) hands its Log
-  overlay to the renderer (`SetGpuPresentHooks`, default NULL) instead of the
-  SDL streaming texture while a backend is active. With a GPU backend the
-  hand-off is R8 palette indices (`GpuRenderer_Present(indexed=TRUE)`): the
-  present shader resolves colour through the LUT, so the CPU no longer converts
-  Log to ARGB. The overlay is staged into a present-owned buffer
-  (`STAGING_BUFFER.CPP`) before the hand-off, because a GPU window is recreated
-  without the SDL renderer/streaming texture (see the switch below), so the
-  lock-texture path could not produce a frame there. `GL_GetPaletteLUT`
-  exports the same 256-entry ARGB table so GPU-drawn content and Log always
-  agree.
+- **Present seam** — `PresentFrame` (`../LIB386/SVGA/SDL.CPP`) hands its
+  frame to the renderer (`SetGpuPresentHooks`, default NULL) instead of the
+  platform's `window.present` while a backend is active. The hand-off is
+  `Phys` as R8 palette indices (`GpuRenderer_Present(indexed=TRUE)`): the
+  present shader resolves colour through the LUT, so the CPU does not convert
+  the frame to ARGB. Only when an overlay — the console, a screenshot, the
+  touch controls — has to draw on the frame does `PresentFrameGpu` convert it
+  into an ARGB buffer of its own, palette index 0 see-through, run the
+  overlays on it and hand that over instead. `GL_GetPaletteLUT` exports the
+  same 256-entry ARGB table, from the palette the frame is shown with, so
+  GPU-drawn content and the overlay always agree.
 - **Atlas signal** — `AtlasTextureDirty` is raised by `DoTextureAnimation`
   (`../SOURCES/ANIMTEX.CPP`) whenever animated texture pages are baked in
   place, so the renderer re-uploads the atlas page it mirrored.
@@ -430,17 +478,73 @@ path untouched and the ASM equivalence tests free of GPU dependencies:
 Init (`GpuRenderer_Init` after `InitGraphics` in `../SOURCES/INITADEL.C`,
 through `Renderer_InitBootBackend` in `../SOURCES/RENDER_SWITCH.CPP`) and
 shutdown (`atexit`) are wired; init failure falls back to software with a
-warning. Because the SDL window must be created *as* an OpenGL window for a
-GL context to attach (SDL has no add-the-flag-after-creation), the boot
-choice is made before `InitGraphics` and forwarded through `CreateWindowSurface`.
-The SDL3 GPU backend is the mirror case: its device refuses the window the
-software path built (it carries an `SDL_Renderer`), so the boot helper recreates
-that window plain — `Window_RecreateWindowForGPU` — before claiming it.
-A runtime switch (Display menu → Renderer, `../SOURCES/RENDER_SWITCH.CPP`)
-tears down the backend, recreates the window for the target
-(`Window_RecreateWindowForGL` / `...ForSW` / `...ForGPU` in
-`../LIB386/SYSTEM/WINDOW.CPP`) and re-inits, falling back to software on any
-failure — the same fallback path a boot-time failure uses.
+warning. A GL context attaches only to a window made for OpenGL, and an SDL3
+GPU device refuses the window the software present built, so the boot choice
+is made before `InitGraphics`: `Renderer_PrepareBootSurface` sets the
+surface (`Window_SetSurface`) and the window is created with it (see Platform
+layer above). A runtime switch — the Display menu's Renderer row, or the
+`renderer` console command — goes through `Renderer_ApplyChoice`
+(`../SOURCES/RENDER_SWITCH.CPP`): it tears down the backend, sets the
+target's surface, which remakes the window, and re-inits, falling back to
+software on any failure — the same fallback path a boot-time failure uses.
+
+## Matching the software fillers
+
+The GPU path draws each polygon the way the software filler for its type
+does, so a frame shows the same palette indices on either renderer.
+`Common_BuildDrawParams` (`../LIB386/COMMON/GPURENDERER_COMMON.CPP`) resolves
+these per batch into `GpuDrawParams`, and the CLUT fragment shader (inline in
+`../LIB386/GL/RENDER_GL.CPP`, `../LIB386/COMMON/clut.frag.glsl` for SDL3 GPU)
+applies them:
+
+- **Winding.** The textured fillers (types 8-24) draw nothing for a polygon
+  wound backwards on the screen: their edge walk finds the left edge right of
+  the right one. `GpuRenderer_RenderTriangleList` takes such a polygon and
+  draws nothing either. The flat and Gouraud types draw it, as software does.
+- **Screen-affine depth.** The software Z-buffer and the type-24 fog step
+  depth linearly across the screen (`Fill_CurZBuf`), not perspective-correct,
+  so the shader takes the fog's depth from the affine `vZ`.
+- **Flat-lit rows.** `Filler_TextureFlat` (types 9 and 13) reads one CLUT row,
+  the batch's base row plus the polygon's colour under the Z-buffer and NZW
+  fillers (the ground's flat-lit cells, dirt and mud), and
+  `Filler_TextureZFlat` (17 and 21) the same; neither reads the vertex light.
+  `flatRow` pins that row.
+- **The fog fillers' row.** Under `Fill_Flag_Fog` (exterior bodies and
+  decors) the solid, flat and trame types take their colour through
+  `Fill_Logical_Palette`, and the Gouraud types 4 and 5 and the textures whose
+  texel is the palette index (8 and 12) look each pixel up in the fog's CLUT
+  row; `fogRow` carries that row.
+- **Dither.** Types 5 and 7 everywhere, and 11 and 15 outside the Z-buffered
+  and NZW fillers, add the software's ordered dither to the light row, kept
+  inside the 16 colours of the row it rounds to (a dithered highlight would
+  otherwise step into the next ramp's darkest colour).
+- **Texture page window.** A body's texture is a window inside its page
+  (`PtrMap` points into `ObjPtrMap`): the page is uploaded and the window's
+  offset travels with the batch (`texOffset`), so a sample wraps inside the
+  window as the software's does and never reads past the page.
+- **Ground tiles.** The ground's texture is tiles of 16 texels, one per
+  triangle (`Fill_GroundTiles`, set by `../SOURCES/3DEXT/TERRAIN.CPP` around
+  the ground passes); bilinear smoothing keeps to a texel's own tile
+  (`groundTile`), so a cell never bleeds its neighbour's tile.
+- **Glass and trame.** `Filler_Transparent` (type 2) keeps the palette index
+  under each pixel, its low nibble (its brightness) in the polygon's colour
+  band. The target's alpha holds the palette index of every pixel, so GL
+  copies the target under the batch and the shader reads the index from it
+  (`blend` 2). Trame's kept pixels are opaque, as software's are. The SDL3 GPU
+  backend still blends glass half over the target.
+- **Spheres and lines.** A body's spheres and lines are not `Fill_Poly` calls
+  in software, but drawn between its polygons in the same sorted list.
+  `../LIB386/OBJECT/AFF_OBJ.CPP` offers them to the fill hook alone as flat
+  polygons (`Fill_Poly_GpuOnly`), which takes them wherever it takes the
+  body's polygons, so they keep their place among those instead of landing
+  in the Log over the whole body (a hand or a necklace seen through it).
+  Their depth is the nearest the body reaches (`BodyNearZ`), because software
+  hides a body behind a decor by its box, never part by part.
+- **Snapshot palette.** The terrain snapshot holds colours, so one taken on
+  another palette (the first frame of a scene draws during its fade in) would
+  be restored dark while the camera stands still. `GpuRenderer_SnapshotStale`
+  compares the palette's checksum with the snapshot's, and `AffScene` redraws
+  the whole scene instead of the objects alone when they differ.
 
 ## Status
 
@@ -453,13 +557,14 @@ menu → Renderer (Software / OpenGL / SDL3 GPU), persisted to the lba2.cfg
 env is kept as a one-run dev override. Absent or unknown values keep the
 software rasterizer, which is still the shipped default.
 
-The Display submenu also carries the two GPU-renderer options. **Bilinear**
-(drives `GpuTexFilter` on a GPU backend, the software `TextureFilter`'s
-bilinear 4-tap setting on the software rasterizer) toggles both the CLUT/overlay
-sampling in the 3D pass and the present filter for the Log layer — bodies,
-sprites and HUD — wherever the present scales it. **Quality** (lba2.cfg
-`RenderQuality`, cvar `quality`) cycles the render scale 1x→2x→4x:
-`GpuRenderer_SetRenderQuality` (`../LIB386/GPU/GPURENDERER_COMMON.CPP`)
+The Display submenu also carries the two GPU-renderer options. **Texture
+filter** steps `GpuTexFilter` while a GPU backend is live (the software
+`TextureFilter` otherwise; see [GFX_OPTIONS.md](GFX_OPTIONS.md)), which
+toggles both the CLUT/overlay sampling in the 3D pass and the present filter
+for the Log layer — bodies, sprites and HUD — wherever the present scales it.
+**Quality** (lba2.cfg `RenderQuality`, cvar `quality`) cycles the render
+scale 1x→2x→4x:
+`GpuRenderer_SetRenderQuality` (`../LIB386/COMMON/GPURENDERER_COMMON.CPP`)
 rebuilds the offscreen target at the new size. The tier scales only what the
 GPU draws: body polygons decline the intake (`GpuRenderer_RenderTriangleList`
 returns 0 while `Fill_Flag_ZBuffer` is clear) and rasterize into the software
@@ -508,3 +613,7 @@ Remaining work, in order:
 1. **Resolution changes** — a runtime resolution switch while a backend is
    active is not handled yet; a switch should `GpuRenderer_Shutdown`/re-init
    cleanly.
+2. **SDL3 GPU glass** — the GL backend draws type 2 from the palette index
+   under each pixel (see Matching the software fillers); SDL3 GPU still blends
+   it half over the target until it copies the target under the batch the
+   same way.
