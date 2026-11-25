@@ -2021,6 +2021,27 @@ S32 GpuRenderer_RenderTriangleList(S32 typePoly, S32 colorPoly,
         return 0;
     }
 
+    /* A textured polygon wound the other way round on the screen is taken and
+       drawn as nothing, as the software fillers draw it: Draw_Triangle walks
+       its left edge to the next corner and its right edge to the one after,
+       and wound the other way the left edge lies right of the right one on
+       every row, so no span is filled. The sky's plane (DrawSky) faces down,
+       so with the camera above an island's sky height the software draws none
+       of it, where the GPU would lay it over the ground. Flat types are left
+       alone: a body's spheres and lines arrive as flat polygons wound either
+       way, and its own polygons are culled by TestVisible before they come. */
+    if (typePoly >= POLY_TEXTURE) {
+        S64 twiceArea = 0;
+        for (S32 i = 0; i < nbPoints; i++) {
+            const Struc_Point *p = &ptrPoints[i];
+            const Struc_Point *q = &ptrPoints[i + 1 < nbPoints ? i + 1 : 0];
+            twiceArea += (S64)p->Pt_XE * q->Pt_YE - (S64)q->Pt_XE * p->Pt_YE;
+        }
+        if (twiceArea > 0) {
+            return 1;
+        }
+    }
+
     /* Flush on any change that alters the draw state: type, colour, atlas
        page, CLUT fog row, Z-buffer mode, 3D-pass mode, or the software
        clip window (the backends scissor to it). SetCLUT runs per terrain
