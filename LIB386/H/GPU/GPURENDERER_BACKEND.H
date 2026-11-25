@@ -88,6 +88,10 @@ typedef struct GpuDrawParams {
     // page, a byte offset. An object's texture is a window inside its page
     // (PtrMap = page + offset); a texel is page[offset + wrapped index].
     float texOffset;
+    // The ground's texture is in tiles of this many texels (16), each a
+    // triangle's whole texture, and the smoothing keeps to a texel's own
+    // tile; 0 for any other texture.
+    float groundTile;
 } GpuDrawParams;
 
 //──────────────────────────────────────────────────────────────────────────

@@ -136,6 +136,7 @@ static U32 s_currentColorPoly = 0;
 static const void *s_batchAtlas = NULL;
 static float s_batchCLUTBaseRow = 0.0f;
 static float s_batchFogRow = -1.0f; /* the fog fillers' palette row, or -1 */
+static U8 s_batchGroundTiles = 0;   /* the batch is the ground's (Fill_GroundTiles) */
 static float s_batchScaledFogNear = 0.0f;
 static float s_batchFogRowScale = 0.0f;
 static const void *s_batchCLUTGouraud = NULL;
@@ -632,6 +633,7 @@ static void Common_BuildDrawParams(GpuDrawParams *out) {
     out->flatRow = -1.0f;
     out->fogRow = (s_currentTypePoly <= POLY_TEXTURE_Z_FOG) ? s_batchFogRow : -1.0f;
     out->texOffset = (s_currentTypePoly <= POLY_TEXTURE_Z_FOG) ? s_batchTexOffset : 0.0f;
+    out->groundTile = (s_currentTypePoly <= POLY_TEXTURE_Z_FOG && s_batchGroundTiles) ? 16.0f : 0.0f;
     /* The dithered Gouraud types, as the software's fillers dither them: 5 and
        7 in every filler bank, the textured 11 and 15 only in the plain and fog
        banks (the Z-buffered and NZW banks take the plain Gouraud texture
@@ -2094,6 +2096,7 @@ S32 GpuRenderer_RenderTriangleList(S32 typePoly, S32 colorPoly,
              s_batchAtlas != (const void *)PtrMap) ||
             s_batchCLUTGouraud != (const void *)PtrCLUTGouraud ||
             s_batchFogRow != fogRow ||
+            s_batchGroundTiles != Fill_GroundTiles ||
             s_batchZBuffer != Fill_Flag_ZBuffer ||
             s_batchNZW != Fill_Flag_NZW ||
             s_batch3DPass != Fill_Flag_3DPass ||
@@ -2111,6 +2114,7 @@ S32 GpuRenderer_RenderTriangleList(S32 typePoly, S32 colorPoly,
     }
     s_batchCLUTGouraud = (const void *)PtrCLUTGouraud;
     s_batchFogRow = fogRow;
+    s_batchGroundTiles = Fill_GroundTiles;
     s_batchZBuffer = Fill_Flag_ZBuffer;
     s_batchNZW = Fill_Flag_NZW;
     s_batch3DPass = Fill_Flag_3DPass;

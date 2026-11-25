@@ -897,6 +897,7 @@ void AffichageTerrainZBuf(void) {
 
     PtrMap = GroundTexture;
     RepMask = 0xFFFF;
+    Fill_GroundTiles = 1;
 
     ptra = &SommetAffichable[0][0];
     ptrs = &SommetRot[0][0];
@@ -928,6 +929,7 @@ void AffichageTerrainZBuf(void) {
         ptrs++;
     }
 
+    Fill_GroundTiles = 0;
     DrawOneSea(Y_SEA);
 
 #ifdef LBA_EDITOR
@@ -1119,6 +1121,7 @@ void DrawAnimatedPolys() {
 
     PtrMap = GroundTexture;
     RepMask = 0xFFFF;
+    Fill_GroundTiles = 1;
 
     Switch_Fillers(FILL_POLY_FOG_NZW);
 
@@ -1150,6 +1153,7 @@ void DrawAnimatedPolys() {
     // Met a jour Screen pour recouvrements
     BoxBlitStaticListToScreen();
 
+    Fill_GroundTiles = 0;
     Switch_Fillers(FILL_POLY_TEXTURES);
     SetCLUT(PalLevel);
 

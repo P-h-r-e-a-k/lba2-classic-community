@@ -43,6 +43,7 @@ layout(std140, set = 3, binding = 0) uniform GpuParams {
     float uFogRow;        /* modes 2, 4: the fog fillers' palette row, -1 = none */
     float uDither;        /* 1 = the dithered Gouraud types' ordered dither */
     float uTexOffset;     /* textured modes: the texture's start in its atlas page */
+    float uGroundTile;    /* mode 0: the ground's tile size in texels, 0 = none */
 };
 layout(location = 0) in vec2 vTexCoord;
 layout(location = 1) in vec2 vTexCoordOverW;
@@ -92,15 +93,18 @@ vec4 bilinearCLUT(vec2 tc, float widthMask, float heightMask,
     float iv = floor(v);
     float fu = u - iu;
     float fv = v - iv;
+    /* The ground's texture is in tiles of uGroundTile texels, each a triangle's whole texture: the next texel is kept in its own tile (0: any other texture). */
+    float iu1 = (uGroundTile > 0.5 && mod(iu, uGroundTile) > uGroundTile - 1.5) ? iu : iu + 1.0;
+    float iv1 = (uGroundTile > 0.5 && mod(iv, uGroundTile) > uGroundTile - 1.5) ? iv : iv + 1.0;
     /* Wrap each of the 4 texel positions */
     vec2 p00 = vec2(mod(iu, widthMask + 1.0),
                     mod(iv, heightMask + 1.0));
-    vec2 p10 = vec2(mod(iu + 1.0, widthMask + 1.0),
+    vec2 p10 = vec2(mod(iu1, widthMask + 1.0),
                     mod(iv, heightMask + 1.0));
     vec2 p01 = vec2(mod(iu, widthMask + 1.0),
-                    mod(iv + 1.0, heightMask + 1.0));
-    vec2 p11 = vec2(mod(iu + 1.0, widthMask + 1.0),
-                    mod(iv + 1.0, heightMask + 1.0));
+                    mod(iv1, heightMask + 1.0));
+    vec2 p11 = vec2(mod(iu1, widthMask + 1.0),
+                    mod(iv1, heightMask + 1.0));
     /* Sample atlas → CLUT → palette for each texel */
     float t00 = texture(uAtlas, (atlasTexel(p00) + 0.5) / 256.0).r * 255.0;
     float t10 = texture(uAtlas, (atlasTexel(p10) + 0.5) / 256.0).r * 255.0;

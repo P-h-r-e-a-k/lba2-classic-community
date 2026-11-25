@@ -257,6 +257,7 @@ static const char *s_clutFragSrc =
     "uniform float uFogRow;\n"          /* modes 2, 4: the fog fillers' palette row, -1 = none */
     "uniform float uDither;\n"          /* 1 = the dithered Gouraud types' ordered dither */
     "uniform float uTexOffset;\n"       /* textured modes: the texture's start in its atlas page */
+    "uniform float uGroundTile;\n"      /* mode 0: the ground's tile size in texels, 0 = none */
     "uniform float uScaledFogNear;\n"   /* Fill_ScaledFogNear (fog-smooth distance, mode 5) */
     "uniform float uFogRowScale;\n"     /* Fill_Fog_Factor / 65536 (fog-smooth distance, mode 5) */
     "uniform int uAlphaMode;\n"         /* 0=opaque 1=TRANS(semi) 2=TRAME(stipple) */
@@ -314,15 +315,18 @@ static const char *s_clutFragSrc =
     "    float iv = floor(v);\n"
     "    float fu = u - iu;\n"
     "    float fv = v - iv;\n"
+    /* The ground's texture is in tiles of uGroundTile texels, each a triangle's whole texture: the next texel is kept in its own tile (0: any other texture). */
+    "    float iu1 = (uGroundTile > 0.5 && mod(iu, uGroundTile) > uGroundTile - 1.5) ? iu : iu + 1.0;\n"
+    "    float iv1 = (uGroundTile > 0.5 && mod(iv, uGroundTile) > uGroundTile - 1.5) ? iv : iv + 1.0;\n"
     "    /* Wrap each of the 4 texel positions */\n"
     "    vec2 p00 = vec2(mod(iu, widthMask + 1.0),\n"
     "                     mod(iv, heightMask + 1.0));\n"
-    "    vec2 p10 = vec2(mod(iu + 1.0, widthMask + 1.0),\n"
+    "    vec2 p10 = vec2(mod(iu1, widthMask + 1.0),\n"
     "                     mod(iv, heightMask + 1.0));\n"
     "    vec2 p01 = vec2(mod(iu, widthMask + 1.0),\n"
-    "                     mod(iv + 1.0, heightMask + 1.0));\n"
-    "    vec2 p11 = vec2(mod(iu + 1.0, widthMask + 1.0),\n"
-    "                     mod(iv + 1.0, heightMask + 1.0));\n"
+    "                     mod(iv1, heightMask + 1.0));\n"
+    "    vec2 p11 = vec2(mod(iu1, widthMask + 1.0),\n"
+    "                     mod(iv1, heightMask + 1.0));\n"
     "    /* Sample atlas → CLUT → palette for each texel */\n"
     "    float t00 = texture2D(uAtlas, (atlasTexel(p00) + 0.5) / 256.0).r * 255.0;\n"
     "    float t10 = texture2D(uAtlas, (atlasTexel(p10) + 0.5) / 256.0).r * 255.0;\n"
@@ -543,6 +547,7 @@ static GLint s_clut_uFlatRow = -1;
 static GLint s_clut_uFogRow = -1;
 static GLint s_clut_uDither = -1;
 static GLint s_clut_uTexOffset = -1;
+static GLint s_clut_uGroundTile = -1;
 static GLint s_clut_uScaledFogNear = -1;
 static GLint s_clut_uFogRowScale = -1;
 static GLint s_clut_uAlphaMode = -1;
@@ -892,6 +897,7 @@ static S32 GL_CreateContext(U32 resX, U32 resY) {
     s_clut_uFogRow = glGetUniformLocation(s_clutProgram, "uFogRow");
     s_clut_uDither = glGetUniformLocation(s_clutProgram, "uDither");
     s_clut_uTexOffset = glGetUniformLocation(s_clutProgram, "uTexOffset");
+    s_clut_uGroundTile = glGetUniformLocation(s_clutProgram, "uGroundTile");
     s_clut_uScaledFogNear = glGetUniformLocation(s_clutProgram, "uScaledFogNear");
     s_clut_uFogRowScale = glGetUniformLocation(s_clutProgram, "uFogRowScale");
     s_clut_uAlphaMode = glGetUniformLocation(s_clutProgram, "uAlphaMode");
@@ -1766,6 +1772,7 @@ static void GL_DrawTriangles(const GpuVertex *verts, U32 vertexCount,
     glUniform1f(s_clut_uFogRow, params->fogRow);
     glUniform1f(s_clut_uDither, params->dither);
     glUniform1f(s_clut_uTexOffset, params->texOffset);
+    glUniform1f(s_clut_uGroundTile, params->groundTile);
     glUniform1f(s_clut_uScaledFogNear, params->scaledFogNear);
     glUniform1f(s_clut_uFogRowScale, params->fogRowScale);
     if (params->polyMode == 7) {

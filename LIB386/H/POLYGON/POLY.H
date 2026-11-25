@@ -169,6 +169,11 @@ extern U8 Fill_Flag_3DPass;  ///< True while the engine's 3D pass is open
 extern S32 Fill_Trame_Parity; ///< Parity for trame polygons
 
 extern U8 Fill_Logical_Palette[256];
+/* Non-zero while the terrain draws its ground (TERRAIN.CPP). The ground's
+   texture is in tiles of 16 texels, each a triangle's whole texture, and a GPU
+   renderer's texture smoothing keeps to a texel's own tile. The software
+   fillers never smooth and never read it. */
+extern U8 Fill_GroundTiles;
 
 // -----------------------------------------------------------------------------
 void Switch_Fillers(U32 Bank);
