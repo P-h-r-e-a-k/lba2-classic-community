@@ -121,32 +121,32 @@ typedef struct GpuRendererBackend {
     // Context lifecycle. CreateContext is called against an existing host
     // window (created in the backend's own present mode); it may create the
     // window surfaces and the draw context. Returns TRUE on success.
-    S32 (*CreateContext)
+    S32(*CreateContext)
     (U32 resX, U32 resY);
     void (*DestroyContext)(void);
 
     // The offscreen target (colour + depth). Created at context setup and
     // destroyed on teardown or on Resize (target size = present size).
-    S32 (*TargetCreate)
+    S32(*TargetCreate)
     (U32 width, U32 height);
     void (*TargetDestroy)(void);
-    S32 (*TargetIsValid)
+    S32(*TargetIsValid)
     (void);
     // Bind the offscreen target and clear colour+depth. rgb is 0xRRGGBB —
     // the scene clear (exterior FogCoul) so sky gaps match software Cls.
     void (*TargetBindClear)(U32 rgb);
-    U32 (*TargetWidth)
+    U32(*TargetWidth)
     (void);
-    U32 (*TargetHeight)
+    U32(*TargetHeight)
     (void);
     // Depth readback (bottom-up, GL window-depth): 16-bit, or FALSE if
     // unreadable.
-    S32 (*TargetReadDepth)
+    S32(*TargetReadDepth)
     (void *dst, U32 width, U32 height);
     // Colour readback of the offscreen target: U32 0x00RRGGBB, bottom-up
     // rows (GL's origin). width/height are the target's own size. FALSE if
     // the backend cannot read colour (the caller then falls back to Log).
-    S32 (*TargetReadColor)
+    S32(*TargetReadColor)
     (void *dst, U32 width, U32 height);
 
     // Terrain persistence (see GpuRenderer_SnapshotTerrain/RestoreTerrain).
@@ -159,7 +159,7 @@ typedef struct GpuRendererBackend {
     // previous frame's shadow and NZW animated-poly paint. Restore never
     // touches the target's depth: nothing writes it between the two calls, so
     // it already is the terrain's.
-    S32 (*TargetSnapshotTerrain)
+    S32(*TargetSnapshotTerrain)
     (void);
     void (*TargetRestoreTerrain)(void);
 
@@ -206,7 +206,7 @@ typedef struct GpuRendererBackend {
     // page (A = destination index) with engine-top-down rows, so a later
     // mode-8 draw samples the scene state exactly as the software blend
     // would have read Log. Returns FALSE if unavailable.
-    S32 (*TargetCopyColorRect)
+    S32(*TargetCopyColorRect)
     (U32 x, U32 y, U32 width, U32 height);
 
     // Draw a batch of triangles (fan already expanded). The backend maps

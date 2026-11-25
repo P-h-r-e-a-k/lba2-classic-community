@@ -210,7 +210,7 @@ typedef struct PlatformWindow {
    entry point comes from proc_address, GL 1.1's included, so the engine links
    no GL library. */
 typedef struct PlatformGL {
-    bool (*create_context)(void); /* false, with an error, off an OpenGL surface */
+    bool (*create_context)(void);  /* false, with an error, off an OpenGL surface */
     void (*destroy_context)(void); /* nothing to do without one */
     bool (*make_current)(void);
     void *(*proc_address)(const char *name); /* NULL when unknown or without a context */

@@ -13,8 +13,8 @@
 
 #include "C_EXTERN.H"
 
-#include <GL/RENDER_GL.H>       // GpuScene
-#include <GPU/GPURENDERER.H>    // GpuRenderer_Shadow*: exterior shadow spans
+#include <GL/RENDER_GL.H>    // GpuScene
+#include <GPU/GPURENDERER.H> // GpuRenderer_Shadow*: exterior shadow spans
 
 // One entry per screen scanline: sizes the shadow-fill span tables below and
 // bounds the fill loop. Must cover the active ModeResY, so it tracks the
@@ -539,7 +539,7 @@ void DrawShadow() {
         UseGpuShadow = TRUE;
         UseSwShade = FALSE; /* room/terrain is in the FBO, not Log */
     } else if (CubeMode == CUBE_INTERIEUR AND GpuScene AND
-               GpuRenderer_IsActive()) {
+                               GpuRenderer_IsActive()) {
         /* Dual path: flat GPU spans darken the FBO room; ShadeBoxBlkOverlay
            keeps darkening non-zero actor pixels still sitting in the Log
            (index 0 stays transparent so the FBO body shows through). */

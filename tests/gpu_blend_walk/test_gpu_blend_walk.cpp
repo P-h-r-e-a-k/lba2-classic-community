@@ -20,11 +20,11 @@
 #define SCR_W 640
 #define SCR_H 480
 
-static U8 *g_log;      // Log framebuffer
-static U8 *g_golden;   // copy after ScaleSpriteTransp
-static U8 *g_work;     // rebuild from walk indices
-static U8 *g_idx;      // walk output (screen-strided)
-static U8 *g_bank;     // sprite bank with padding for out-of-range reads
+static U8 *g_log;    // Log framebuffer
+static U8 *g_golden; // copy after ScaleSpriteTransp
+static U8 *g_work;   // rebuild from walk indices
+static U8 *g_idx;    // walk output (screen-strided)
+static U8 *g_bank;   // sprite bank with padding for out-of-range reads
 static U8 g_transp[65536];
 
 static GpuBlendBounds g_swBounds;
@@ -227,7 +227,7 @@ static void test_factor_sentinels(void) {
 }
 
 static void test_random_rounds(void) {
-    static const S32 factors[] = {16384,  32768,  49152,  65536,  98304,
+    static const S32 factors[] = {16384, 32768, 49152, 65536, 98304,
                                   131072, 196608, 262144, 393216, 524288,
                                   655360, 983040, 1048576};
     S32 round;

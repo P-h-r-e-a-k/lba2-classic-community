@@ -738,7 +738,8 @@ static void Common_BuildDrawParams(GpuDrawParams *out) {
        backend reads from the target under the batch; TRAME is 1, its kept
        pixels opaque. INCRUST chroma-keying is a discard, not blending, so
        Z-write stays enabled there. */
-    out->blend = out->alphaMode == 1 ? 2 : out->alphaMode == 2 ? 1 : 0;
+    out->blend = out->alphaMode == 1 ? 2 : out->alphaMode == 2 ? 1
+                                                               : 0;
 
     out->clutBaseRow = s_batchCLUTBaseRow;
     out->scaledFogNear = s_batchScaledFogNear;

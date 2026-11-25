@@ -77,8 +77,8 @@ static void test_bounds_two_corners(void) {
     GpuPresentRect r;
 
     memset(frame, 0, sizeof(frame));
-    frame[3 * MAX_W + 5] = 1;      /* near top-left */
-    frame[60 * MAX_W + 90] = 2;    /* near bottom-right */
+    frame[3 * MAX_W + 5] = 1;   /* near top-left */
+    frame[60 * MAX_W + 90] = 2; /* near bottom-right */
     GpuPresent_DirtyBounds(frame, MAX_W, MAX_W, MAX_H, &r);
     ASSERT_EQ_INT(5, r.x);
     ASSERT_EQ_INT(3, r.y);
@@ -214,7 +214,11 @@ static void paint_random_content(U8 *frame, U32 w, U32 h) {
 }
 
 static void test_simulation(void) {
-    enum { W1 = 64, H1 = 48, W2 = 80, H2 = 60, FRAMES = 400 };
+    enum { W1 = 64,
+           H1 = 48,
+           W2 = 80,
+           H2 = 60,
+           FRAMES = 400 };
     static U8 frame[MAX_W * MAX_H];
     static U8 texture[MAX_W * MAX_H];
     U32 w = W1, h = H1;

@@ -91,76 +91,76 @@ typedef ptrdiff_t GLintptr;
 #define GL_RENDERBUFFER 0x8D41
 
 /* X(return type, name, parameters): every entry point both dialects share. */
-#define LBA2_GL_ENTRY_POINTS(X)                                                                          \
-    X(void, glActiveTexture, (GLenum texture))                                                           \
-    X(void, glAttachShader, (GLuint program, GLuint shader))                                             \
-    X(void, glBindBuffer, (GLenum target, GLuint buffer))                                                \
-    X(void, glBindFramebuffer, (GLenum target, GLuint framebuffer))                                      \
-    X(void, glBindRenderbuffer, (GLenum target, GLuint renderbuffer))                                    \
-    X(void, glBindTexture, (GLenum target, GLuint texture))                                              \
-    X(void, glBlendFunc, (GLenum sfactor, GLenum dfactor))                                               \
-    X(void, glBlendFuncSeparate, (GLenum srcRGB, GLenum dstRGB, GLenum srcAlpha, GLenum dstAlpha))       \
-    X(void, glBufferData, (GLenum target, GLsizeiptr size, const void *data, GLenum usage))              \
-    X(void, glBufferSubData, (GLenum target, GLintptr offset, GLsizeiptr size, const void *data))        \
-    X(GLenum, glCheckFramebufferStatus, (GLenum target))                                                 \
-    X(void, glClear, (GLbitfield mask))                                                                  \
-    X(void, glClearColor, (GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha))                     \
-    X(void, glCompileShader, (GLuint shader))                                                            \
-    X(void, glCopyTexSubImage2D,                                                                         \
-      (GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width,        \
-       GLsizei height))                                                                                  \
-    X(GLuint, glCreateProgram, (void))                                                                   \
-    X(GLuint, glCreateShader, (GLenum type))                                                             \
-    X(void, glDeleteBuffers, (GLsizei n, const GLuint *buffers))                                         \
-    X(void, glDeleteFramebuffers, (GLsizei n, const GLuint *framebuffers))                               \
-    X(void, glDeleteProgram, (GLuint program))                                                           \
-    X(void, glDeleteRenderbuffers, (GLsizei n, const GLuint *renderbuffers))                             \
-    X(void, glDeleteShader, (GLuint shader))                                                             \
-    X(void, glDeleteTextures, (GLsizei n, const GLuint *textures))                                       \
-    X(void, glDepthFunc, (GLenum func))                                                                  \
-    X(void, glDepthMask, (GLboolean flag))                                                               \
-    X(void, glDisable, (GLenum cap))                                                                     \
-    X(void, glDisableVertexAttribArray, (GLuint index))                                                  \
-    X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count))                                     \
-    X(void, glEnable, (GLenum cap))                                                                      \
-    X(void, glEnableVertexAttribArray, (GLuint index))                                                   \
-    X(void, glFramebufferRenderbuffer,                                                                   \
-      (GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer))                \
-    X(void, glFramebufferTexture2D,                                                                      \
-      (GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level))                 \
-    X(void, glGenBuffers, (GLsizei n, GLuint * buffers))                                                 \
-    X(void, glGenFramebuffers, (GLsizei n, GLuint * framebuffers))                                       \
-    X(void, glGenRenderbuffers, (GLsizei n, GLuint * renderbuffers))                                     \
-    X(void, glGenTextures, (GLsizei n, GLuint * textures))                                               \
-    X(GLint, glGetAttribLocation, (GLuint program, const GLchar *name))                                  \
-    X(void, glGetProgramInfoLog, (GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog))    \
-    X(void, glGetProgramiv, (GLuint program, GLenum pname, GLint * params))                              \
-    X(void, glGetShaderInfoLog, (GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog))      \
-    X(void, glGetShaderiv, (GLuint shader, GLenum pname, GLint * params))                                \
-    X(GLenum, glGetError, (void))                                                                        \
-    X(const GLubyte *, glGetString, (GLenum name))                                                       \
-    X(GLint, glGetUniformLocation, (GLuint program, const GLchar *name))                                 \
-    X(void, glLinkProgram, (GLuint program))                                                             \
-    X(void, glPixelStorei, (GLenum pname, GLint param))                                                  \
-    X(void, glReadPixels,                                                                                \
-      (GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels))       \
-    X(void, glRenderbufferStorage, (GLenum target, GLenum internalformat, GLsizei width, GLsizei height)) \
-    X(void, glScissor, (GLint x, GLint y, GLsizei width, GLsizei height))                                \
+#define LBA2_GL_ENTRY_POINTS(X)                                                                               \
+    X(void, glActiveTexture, (GLenum texture))                                                                \
+    X(void, glAttachShader, (GLuint program, GLuint shader))                                                  \
+    X(void, glBindBuffer, (GLenum target, GLuint buffer))                                                     \
+    X(void, glBindFramebuffer, (GLenum target, GLuint framebuffer))                                           \
+    X(void, glBindRenderbuffer, (GLenum target, GLuint renderbuffer))                                         \
+    X(void, glBindTexture, (GLenum target, GLuint texture))                                                   \
+    X(void, glBlendFunc, (GLenum sfactor, GLenum dfactor))                                                    \
+    X(void, glBlendFuncSeparate, (GLenum srcRGB, GLenum dstRGB, GLenum srcAlpha, GLenum dstAlpha))            \
+    X(void, glBufferData, (GLenum target, GLsizeiptr size, const void *data, GLenum usage))                   \
+    X(void, glBufferSubData, (GLenum target, GLintptr offset, GLsizeiptr size, const void *data))             \
+    X(GLenum, glCheckFramebufferStatus, (GLenum target))                                                      \
+    X(void, glClear, (GLbitfield mask))                                                                       \
+    X(void, glClearColor, (GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha))                          \
+    X(void, glCompileShader, (GLuint shader))                                                                 \
+    X(void, glCopyTexSubImage2D,                                                                              \
+      (GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width,             \
+       GLsizei height))                                                                                       \
+    X(GLuint, glCreateProgram, (void))                                                                        \
+    X(GLuint, glCreateShader, (GLenum type))                                                                  \
+    X(void, glDeleteBuffers, (GLsizei n, const GLuint *buffers))                                              \
+    X(void, glDeleteFramebuffers, (GLsizei n, const GLuint *framebuffers))                                    \
+    X(void, glDeleteProgram, (GLuint program))                                                                \
+    X(void, glDeleteRenderbuffers, (GLsizei n, const GLuint *renderbuffers))                                  \
+    X(void, glDeleteShader, (GLuint shader))                                                                  \
+    X(void, glDeleteTextures, (GLsizei n, const GLuint *textures))                                            \
+    X(void, glDepthFunc, (GLenum func))                                                                       \
+    X(void, glDepthMask, (GLboolean flag))                                                                    \
+    X(void, glDisable, (GLenum cap))                                                                          \
+    X(void, glDisableVertexAttribArray, (GLuint index))                                                       \
+    X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count))                                          \
+    X(void, glEnable, (GLenum cap))                                                                           \
+    X(void, glEnableVertexAttribArray, (GLuint index))                                                        \
+    X(void, glFramebufferRenderbuffer,                                                                        \
+      (GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer))                     \
+    X(void, glFramebufferTexture2D,                                                                           \
+      (GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level))                      \
+    X(void, glGenBuffers, (GLsizei n, GLuint * buffers))                                                      \
+    X(void, glGenFramebuffers, (GLsizei n, GLuint * framebuffers))                                            \
+    X(void, glGenRenderbuffers, (GLsizei n, GLuint * renderbuffers))                                          \
+    X(void, glGenTextures, (GLsizei n, GLuint * textures))                                                    \
+    X(GLint, glGetAttribLocation, (GLuint program, const GLchar *name))                                       \
+    X(void, glGetProgramInfoLog, (GLuint program, GLsizei bufSize, GLsizei * length, GLchar * infoLog))       \
+    X(void, glGetProgramiv, (GLuint program, GLenum pname, GLint * params))                                   \
+    X(void, glGetShaderInfoLog, (GLuint shader, GLsizei bufSize, GLsizei * length, GLchar * infoLog))         \
+    X(void, glGetShaderiv, (GLuint shader, GLenum pname, GLint * params))                                     \
+    X(GLenum, glGetError, (void))                                                                             \
+    X(const GLubyte *, glGetString, (GLenum name))                                                            \
+    X(GLint, glGetUniformLocation, (GLuint program, const GLchar *name))                                      \
+    X(void, glLinkProgram, (GLuint program))                                                                  \
+    X(void, glPixelStorei, (GLenum pname, GLint param))                                                       \
+    X(void, glReadPixels,                                                                                     \
+      (GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels))            \
+    X(void, glRenderbufferStorage, (GLenum target, GLenum internalformat, GLsizei width, GLsizei height))     \
+    X(void, glScissor, (GLint x, GLint y, GLsizei width, GLsizei height))                                     \
     X(void, glShaderSource, (GLuint shader, GLsizei count, const GLchar *const *string, const GLint *length)) \
-    X(void, glTexImage2D,                                                                                \
-      (GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,     \
-       GLenum format, GLenum type, const void *pixels))                                                  \
-    X(void, glTexParameteri, (GLenum target, GLenum pname, GLint param))                                 \
-    X(void, glTexSubImage2D,                                                                             \
-      (GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height,          \
-       GLenum format, GLenum type, const void *pixels))                                                  \
-    X(void, glUniform1f, (GLint location, GLfloat v0))                                                   \
-    X(void, glUniform1i, (GLint location, GLint v0))                                                     \
-    X(void, glUniform2f, (GLint location, GLfloat v0, GLfloat v1))                                       \
-    X(void, glUniform4f, (GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3))               \
-    X(void, glUseProgram, (GLuint program))                                                              \
-    X(void, glVertexAttribPointer,                                                                       \
-      (GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer)) \
+    X(void, glTexImage2D,                                                                                     \
+      (GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,         \
+       GLenum format, GLenum type, const void *pixels))                                                       \
+    X(void, glTexParameteri, (GLenum target, GLenum pname, GLint param))                                      \
+    X(void, glTexSubImage2D,                                                                                  \
+      (GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height,               \
+       GLenum format, GLenum type, const void *pixels))                                                       \
+    X(void, glUniform1f, (GLint location, GLfloat v0))                                                        \
+    X(void, glUniform1i, (GLint location, GLint v0))                                                          \
+    X(void, glUniform2f, (GLint location, GLfloat v0, GLfloat v1))                                            \
+    X(void, glUniform4f, (GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3))                    \
+    X(void, glUseProgram, (GLuint program))                                                                   \
+    X(void, glVertexAttribPointer,                                                                            \
+      (GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const void *pointer))     \
     X(void, glViewport, (GLint x, GLint y, GLsizei width, GLsizei height))
 
 /* The depth clear differs: GLES has only the float form, GL 2.1 only the double. */

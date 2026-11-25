@@ -10,8 +10,8 @@
 #include <SYSTEM/LE.H>
 #include "PERSO.H" /* WriteConfigFile (persist on resolution change) */
 #include "RES_MENU.H"
-#include "RETAILFIX.H"  /* the Fix retail bugs row */
-#include "RES_SWITCH.H" /* Res_Switch (apply on cycle) */
+#include "RETAILFIX.H"     /* the Fix retail bugs row */
+#include "RES_SWITCH.H"    /* Res_Switch (apply on cycle) */
 #include "RENDER_SWITCH.H" /* Renderer_ApplyChoice (Display menu switch) */
 #include "MENU_KEYNAV.H"
 #include "MENU_INPUT.H"

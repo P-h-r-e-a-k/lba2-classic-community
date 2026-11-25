@@ -56,11 +56,11 @@ LBA2_GL_DIALECT_ENTRY_POINTS(X)
    unable to start, and the game on the software path. */
 static S32 GL_LoadEntryPoints(void) {
     S32 complete = TRUE;
-#define X(ret, name, args)                                                      \
-    name = (ret(LBA2_GL_APIENTRY *) args)Window_GLProcAddress(#name);           \
-    if (name == NULL) {                                                         \
-        Log_Warn("[GL] The context has no %s", #name);                          \
-        complete = FALSE;                                                       \
+#define X(ret, name, args)                                            \
+    name = (ret(LBA2_GL_APIENTRY *) args)Window_GLProcAddress(#name); \
+    if (name == NULL) {                                               \
+        Log_Warn("[GL] The context has no %s", #name);                \
+        complete = FALSE;                                             \
     }
     LBA2_GL_ENTRY_POINTS(X)
     LBA2_GL_DIALECT_ENTRY_POINTS(X)

@@ -2,8 +2,8 @@
 
 #include "C_EXTERN.H"
 #include "DIRECTORIES.H"
-#include "PERSO.H"      /* BootFatal — fatal exit for init failures */
-#include "RES_SWITCH.H" /* Res_LoadBootDimensions — CLI > cfg > default */
+#include "PERSO.H"         /* BootFatal — fatal exit for init failures */
+#include "RES_SWITCH.H"    /* Res_LoadBootDimensions — CLI > cfg > default */
 #include "RENDER_SWITCH.H" /* Renderer_LoadBootChoice — the boot renderer */
 
 #include "AIL/COMMON.H"
@@ -11,10 +11,10 @@
 #include "CONTROL.H"
 #include "JOYSTICK.H"
 
-#include "RES_DISCOVERY.H"  /* Res_GetDiscoverySource for the Assets banner line */
+#include "RES_DISCOVERY.H" /* Res_GetDiscoverySource for the Assets banner line */
 #include <GL/RENDER_GL.H>
 #include <GPU/GPURENDERER.H> /* GpuRenderer boot init for the chosen backend */
-#include <SYSTEM/ANDROID.H> /* Android_GetPreviousCrashNote for the banner */
+#include <SYSTEM/ANDROID.H>  /* Android_GetPreviousCrashNote for the banner */
 #include <SYSTEM/LOG.H>
 #include "SVGA/INITMODE.H"
 #include "SVGA/SCREEN.H"

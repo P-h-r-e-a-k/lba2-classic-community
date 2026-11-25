@@ -1058,7 +1058,8 @@ static U16 GpuPartDepth(S32 z) {
     if (!Fill_Flag_ZBuffer && z > BodyNearZ)
         z = BodyNearZ;
     const S64 depth = ((S64)z * Fill_ZBuffer_Factor) >> 16;
-    return (U16)(depth < 0 ? 0 : depth > 0xFFFF ? 0xFFFF : depth);
+    return (U16)(depth < 0 ? 0 : depth > 0xFFFF ? 0xFFFF
+                                                : depth);
 }
 
 // The disc Fill_Sphere fills, spans [cx - r, cx + r) on rows cy - r to
@@ -1067,7 +1068,9 @@ static S32 SphereOnGpu(S32 type, S32 colour, S32 cx, S32 cy, S32 radius, U16 zo)
     if (radius <= 0 || radius > 8192 || cx < -16384 || cx > 16384 || cy < -16384 || cy > 16384)
         return FALSE;
     Struc_Point pts[32];
-    const S32 n = radius < 4 ? 8 : radius < 16 ? 16 : radius < 64 ? 24 : 32;
+    const S32 n = radius < 4 ? 8 : radius < 16 ? 16
+                               : radius < 64   ? 24
+                                               : 32;
     memset(pts, 0, sizeof(pts));
     for (S32 i = 0; i < n; i++) {
         const double a = 6.283185307179586 * (double)i / (double)n;

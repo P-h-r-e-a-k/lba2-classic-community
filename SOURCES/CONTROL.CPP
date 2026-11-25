@@ -24,11 +24,11 @@
 #include <AIL/SAMPLE.H> /* Sample_DriverPlaysSound: whether audio actually came up */
 #include <FILEIO/SAVEPNG.H>
 #include <GPU/GPURENDERER.H> /* GpuRenderer_ReadbackPresented: capture the FBO, not only Log */
-#include <SVGA/SCREEN.H>   /* Screen, ModeDesiredX/Y */
-#include <SVGA/VIDEO.H>    /* Palette() */
-#include <SYSTEM/STRING.H> /* EqualsIgnoringCaseAndEncoding for --language */
-#include <SYSTEM/TIMER.H>  /* TimerRefHR, NbFramePerSecond */
-#include <SYSTEM/WINDOW.H> /* Window_SetVSync */
+#include <SVGA/SCREEN.H>     /* Screen, ModeDesiredX/Y */
+#include <SVGA/VIDEO.H>      /* Palette() */
+#include <SYSTEM/STRING.H>   /* EqualsIgnoringCaseAndEncoding for --language */
+#include <SYSTEM/TIMER.H>    /* TimerRefHR, NbFramePerSecond */
+#include <SYSTEM/WINDOW.H>   /* Window_SetVSync */
 
 #include <PLATFORM/PLATFORM.H>
 #include <AIL/COMMON.H>

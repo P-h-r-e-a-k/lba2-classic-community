@@ -188,7 +188,6 @@ void SetGpuPresentHooks(GpuPresentFn present, GpuIsActiveFn isActive) {
 
 S32 GpuPresentIsActive(void) { return (s_gpuIsActive != NULL) ? s_gpuIsActive() : 0; }
 
-
 /* The palette as 0xAARRGGBB, the table the GPU renderer resolves palette
    indices through, so GPU-drawn content shows the colours the frame does.
    Entry 0 is opaque here; the renderer makes it see-through where it composes
