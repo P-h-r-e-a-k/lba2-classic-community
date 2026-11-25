@@ -88,6 +88,12 @@ PlatformSurfaceKind Window_Surface(void);
 // The surface in pixels (a high-density display makes it larger than the window).
 bool Window_DrawableSize(U32 *width, U32 *height);
 
+// A GPU renderer's present pacing. Window_SetVSync hands it the choice, and a
+// setter registered later gets the last one at once, so a choice made before
+// the renderer existed (the config at boot) or a switch of renderer keeps it.
+// NULL unregisters.
+void Window_SetGpuVSyncHook(void (*setVSync)(S32 enabled));
+
 // The GL renderer's context on an OpenGL surface (PLATFORM.H's gl group).
 S32 Window_CreateGLContext(void);
 S32 Window_GLMakeCurrent(void);

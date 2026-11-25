@@ -26,7 +26,8 @@
 #include <SVGA/SCREEN.H>
 #include <SVGA/SCREENXY.H>
 #include <PLATFORM/PLATFORM.H> /* g_platform.window.gpu_renderer */
-#include <SVGA/SDL.H> /* SetGpuPresentHooks: the present seam SDL.CPP exposes */
+#include <SVGA/SDL.H>
+#include <SYSTEM/WINDOW.H> /* Window_SetGpuVSyncHook */ /* SetGpuPresentHooks: the present seam SDL.CPP exposes */
 #include <SYSTEM/LOG.H>
 
 #include <stdlib.h>
@@ -2583,7 +2584,7 @@ S32 GpuRenderer_Init(GpuRendererBackendId backend, U32 resX, U32 resY) {
 
     /* Registers the pacing setter and replays the value chosen before init
        (the config reaches Window_SetVSync before the renderer exists). */
-    SetGpuVSyncHook(GpuRenderer_SetVSync);
+    Window_SetGpuVSyncHook(GpuRenderer_SetVSync);
 
     Log_Info("[GPU] renderer active: %s (%ux%u)", be->identifier, resX, resY);
     return TRUE;
@@ -2596,7 +2597,7 @@ void GpuRenderer_Shutdown(void) {
 
     /* Drop the seams first so a torn-down renderer never drives a frame. */
     SetGpuPresentHooks(NULL, NULL);
-    SetGpuVSyncHook(NULL);
+    Window_SetGpuVSyncHook(NULL);
     Fill_Poly_SetHook(NULL);
     Fill_Poly_Set3DPass(0);
 

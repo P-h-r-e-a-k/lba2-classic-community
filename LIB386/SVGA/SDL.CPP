@@ -39,10 +39,6 @@ static PrePresentNeedsArgbFn s_overlayPrePresentNeedsArgb = NULL;
    library has no GPU dependency: the ASM equivalence tests link it without one. */
 static GpuPresentFn s_gpuPresent = NULL;
 static GpuIsActiveFn s_gpuIsActive = NULL;
-/* Held here so a choice made before the renderer existed reaches it the moment
-   it registers. */
-static GpuVSyncFn s_gpuVSync = NULL;
-static S32 s_gpuVSyncWanted = 1;
 /* The frame in ARGB, for a GPU present that an overlay has to draw on; kept
    between frames and remade when the frame's size changes. */
 static U32 *s_gpuArgb = NULL;
@@ -192,17 +188,6 @@ void SetGpuPresentHooks(GpuPresentFn present, GpuIsActiveFn isActive) {
 
 S32 GpuPresentIsActive(void) { return (s_gpuIsActive != NULL) ? s_gpuIsActive() : 0; }
 
-void SetGpuVSyncHook(GpuVSyncFn setVSync) {
-    s_gpuVSync = setVSync;
-    if (s_gpuVSync != NULL)
-        s_gpuVSync(s_gpuVSyncWanted);
-}
-
-void GpuPresentSetVSync(S32 enabled) {
-    s_gpuVSyncWanted = enabled ? 1 : 0;
-    if (s_gpuVSync != NULL)
-        s_gpuVSync(s_gpuVSyncWanted);
-}
 
 /* The palette as 0xAARRGGBB, the table the GPU renderer resolves palette
    indices through, so GPU-drawn content shows the colours the frame does.

@@ -373,6 +373,24 @@ static void test_c_header_and_window_dispatch() {
     ASSERT_TRUE(Window_SetSurface(PLATFORM_SURFACE_SOFTWARE));
 }
 
+/* A GPU renderer's vsync setter gets the choice made before it registered, and
+   every one after; the platform's own setting follows as before. */
+static S32 s_gpuVSyncSeen = -1;
+static void GpuVSync(S32 enabled) { s_gpuVSyncSeen = enabled; }
+static void test_gpu_vsync_hook() {
+    Window_SetVSync(0);
+    ASSERT_TRUE(!s_vsync);
+    Window_SetGpuVSyncHook(GpuVSync);
+    ASSERT_EQ_INT(0, s_gpuVSyncSeen);
+    Window_SetVSync(1);
+    ASSERT_EQ_INT(1, s_gpuVSyncSeen);
+    ASSERT_TRUE(s_vsync);
+    Window_SetGpuVSyncHook(NULL);
+    Window_SetVSync(0);
+    ASSERT_EQ_INT(1, s_gpuVSyncSeen);
+    Window_SetVSync(1);
+}
+
 /* Both renderers draw into this rectangle and the window maps the pointer back
    through it: the frame's aspect, centred, the free side even. */
 static void test_letterbox() {
@@ -1081,6 +1099,7 @@ int main() {
         return 1;
     RUN_TEST(test_c_header_and_window_dispatch);
     RUN_TEST(test_letterbox);
+    RUN_TEST(test_gpu_vsync_hook);
     RUN_TEST(test_gpu_present);
     RUN_TEST(test_keyboard_layout_filters_and_replay_order);
     RUN_TEST(test_mouse_and_focus_event_order);

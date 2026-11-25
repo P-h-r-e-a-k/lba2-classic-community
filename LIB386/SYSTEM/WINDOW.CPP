@@ -39,7 +39,21 @@ bool GetWindowFullscreen() { return g_platform.window.get_fullscreen(); }
 bool Window_IsFullscreen(void) { return g_platform.window.is_fullscreen(); }
 bool Window_SupportsWindowedMode(void) { return g_platform.capabilities.windowed; }
 bool Window_CanLoseNativeWindow(void) { return g_platform.capabilities.transient_window_loss; }
-void Window_SetVSync(int enabled) { g_platform.window.set_vsync(enabled != 0); }
+static void (*s_gpuVSync)(S32 enabled) = NULL;
+static S32 s_vsyncWanted = 1;
+
+void Window_SetGpuVSyncHook(void (*setVSync)(S32 enabled)) {
+    s_gpuVSync = setVSync;
+    if (s_gpuVSync != NULL)
+        s_gpuVSync(s_vsyncWanted);
+}
+
+void Window_SetVSync(int enabled) {
+    s_vsyncWanted = enabled ? 1 : 0;
+    if (s_gpuVSync != NULL)
+        s_gpuVSync(s_vsyncWanted);
+    g_platform.window.set_vsync(enabled != 0);
+}
 bool Window_SetPresentFilter(int mode) { return g_platform.window.set_present_filter((PlatformPresentFilter)mode); }
 bool Window_SetSurface(PlatformSurfaceKind kind) { return g_platform.window.set_surface(kind); }
 PlatformSurfaceKind Window_Surface(void) { return g_platform.window.surface(); }
