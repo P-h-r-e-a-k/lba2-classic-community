@@ -108,7 +108,7 @@ static void le_init_state(T_POLYREC_INIT_STATE *s) {
 
 void polyrec_points_le(void *points, U32 count) {
     U8 *b = (U8 *)points;
-    for (U32 i = 0; i < count; i++, b += POLYREC_POINT_SIZE) {
+    for (U32 i = 0; i < count; i++, b += sizeof(Struc_Point)) {
         FromLE16InPlace(b + offsetof(Struc_Point, Pt_XE), 6);
         FromLE32InPlace(b + offsetof(Struc_Point, Pt_W), 1);
     }
@@ -394,27 +394,16 @@ static void check_state_changes(void) {
     }
 }
 
-void polyrec_pack_point(U8 *dst, const Struc_Point *src) {
-    memcpy(dst, src, POLYREC_POINT_SIZE);
-}
-
-void polyrec_unpack_point(Struc_Point *dst, const U8 *src) {
-    memcpy(dst, src, POLYREC_POINT_SIZE);
-    dst->Pt_RepMask = 0; /* never serialized; keep replay state deterministic */
-}
-
 void polyrec_record_fill_poly(S32 type_poly, S32 color_poly, S32 nb_points,
                               const void *ptr_points) {
     U32 points_size;
-    S32 i;
     if (!g_recording)
         return;
 
     check_state_changes();
 
-    /* 1 (type byte) + 4 (type_poly) + 4 (color_poly) + 4 (nb_points)
-     * + POLYREC_POINT_SIZE*nb_points, packed one vertex at a time */
-    points_size = (U32)nb_points * POLYREC_POINT_SIZE;
+    /* 1 (type byte) + 4 (type_poly) + 4 (color_poly) + 4 (nb_points) + 16*nb_points */
+    points_size = (U32)nb_points * 16;
     if (ensure_space(13 + points_size) != 0)
         return;
 
@@ -422,11 +411,7 @@ void polyrec_record_fill_poly(S32 type_poly, S32 color_poly, S32 nb_points,
     emit_s32(type_poly);
     emit_s32(color_poly);
     emit_s32(nb_points);
-    for (i = 0; i < nb_points; i++) {
-        U8 packed[POLYREC_POINT_SIZE];
-        polyrec_pack_point(packed, (const Struc_Point *)ptr_points + i);
-        emit_bytes(packed, POLYREC_POINT_SIZE);
-    }
+    emit_bytes(ptr_points, points_size);
     polyrec_points_le(g_rec.event_buf + g_rec.event_buf_used - points_size, (U32)nb_points);
     g_rec.num_events++;
 }
