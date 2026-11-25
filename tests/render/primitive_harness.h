@@ -49,6 +49,7 @@ struct Struc_Point {
     S16 Pt_XE, Pt_YE;
     U16 Pt_MapU, Pt_MapV, Pt_Light, Pt_ZO;
     S32 Pt_W;
+    U16 Pt_RepMask;
 };
 struct STRUC_POLY3_LIGHT {
     U16 P1, P2, P3, __padding, Couleur, Normale;
@@ -84,6 +85,7 @@ extern S32 LFactorX;
 
 // ── pol_work globals the primitives read (defined in primitive_harness.cpp) ──
 extern U8 Fill_Flag_ZBuffer;
+extern U8 Fill_Flag_3DPass;
 extern U32 Fill_ZBuffer_Factor;
 
 // ── Captured draw calls (populated by the spies in primitive_harness.cpp) ────

@@ -855,12 +855,15 @@ restartloop:
         /* Console screenshot (PNG): performed here where Log + PtrPal are valid.
            Capture Log, the presented buffer (SDL PresentFrame uploads Log); Screen
            is the clean-background secondary and misses the per-frame 3D models and
-           the foreground-brick re-blit. */
+           the foreground-brick re-blit. Under a GPU backend Log is only the
+           palette-index overlay, so the write composes it over the offscreen
+           target (Control_ScreenshotTo) and the capture still shows the frame
+           the player sees. */
         {
             char shotPath[ADELINE_MAX_PATH];
             int is_png = 0;
             if (Console_HasPendingScreenshot(shotPath, sizeof(shotPath), &is_png) && is_png) {
-                SavePNG(shotPath, Log, ModeDesiredX, ModeDesiredY, PtrPal);
+                Control_ScreenshotTo(shotPath);
                 Console_ClearPendingScreenshot();
             }
         }
@@ -2291,6 +2294,14 @@ static void ControlPrePresent(U32 *frameBuffer, U32 pitch, U32 width, U32 height
     Console_PrePresent(frameBuffer, pitch, width, height, palette_rgb);
 }
 
+/* Whether ControlPrePresent will touch the ARGB buffer this frame. The listen
+   poll ignores it; the console compositor only draws when open (or a PPM
+   screenshot is pending). When this and the overlay query are both FALSE and
+   a GPU backend owns the present, PresentFrame skips the CPU conversion. */
+static S32 ControlPrePresentNeedsArgb(void) {
+    return Console_PrePresentNeedsArgb();
+}
+
 int Lba2Main(int argc, char *argv[]) {
     /* --version: print resolved engine version (from VERSION file at the
      * repo root, optionally suffixed with -dirty) and exit. Handled before
@@ -2608,6 +2619,7 @@ int Lba2Main(int argc, char *argv[]) {
     /* Console hooks: keyboard toggle/input interception + final-frame overlay compositing. */
     SetEventFilter(Console_FeedEvent);
     SetPrePresentCallback(ControlPrePresent);
+    SetPrePresentNeedsArgb(ControlPrePresentNeedsArgb);
 
     /* Touch virtual gamepad (Android / mobile). Init before Perftrace so
        timing callbacks nest correctly. No-op on non-Android builds.
@@ -2620,6 +2632,7 @@ int Lba2Main(int argc, char *argv[]) {
        nothing to draw. */
     TouchOverlay_Init();
     SetOverlayPrePresentCallback(TouchOverlay_Render);
+    SetOverlayPrePresentNeedsArgb(TouchOverlay_PrePresentNeedsArgb);
 
     /* Perftrace: ring-buffer per-frame timing capture; off by default, opt-in
        via the `perftrace` console verb. See docs/PERFTRACE.md. */
