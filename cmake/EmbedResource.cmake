@@ -6,19 +6,15 @@
 #
 # Writes <name>.h in the current directory, defining
 #   static const char <NAME>[]  (FILE name with '.' and '/' → '_', upper-cased)
-# Consumers include the header and use that array + strlen()/sizeof()-1 as the
-# byte blob.
+# The array ends in one 0x00 past the resource, so sizeof()-1 is the
+# resource's size in bytes and a text resource is also a C string. Without it
+# sizeof()-1 drops the resource's last byte, and a SPIR-V module one byte
+# short has lost its final instruction.
 #
 # Adapted from the BRender-v1.3.2 drivers' cmake/EmbedResource.cmake
 # (original function by amir-saniyan; Argonaut Software, MIT License).
 
 function(embed_resource resource_file_name source_file_name variable_name)
-
-if(EXISTS "${source_file_name}")
-    if("${source_file_name}" IS_NEWER_THAN "${resource_file_name}")
-        return()
-    endif()
-endif()
 
 file(READ "${resource_file_name}" hex_content HEX)
 
@@ -27,6 +23,7 @@ if(hex_content STREQUAL "")
     # array so the generated header still compiles; consumers can size-check.
     set(array_definition "static const char ${variable_name}[1] = { 0 };")
 else()
+    string(APPEND hex_content "00")
     string(REPEAT "[0-9a-f]" 32 pattern)
     string(REGEX REPLACE "(${pattern})" "\\1\n" content "${hex_content}")
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " content "${content}")

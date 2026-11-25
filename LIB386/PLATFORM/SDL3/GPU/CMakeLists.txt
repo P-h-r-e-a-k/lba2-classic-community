@@ -105,6 +105,8 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sdl3gpu_shader_formats.h"
 # compiling; the SDL3GPU marker keeps the set-1/2/3 binding layout that the
 # SDL3-GPU pipeline layout uses.
 set(SHADER_DIR "${CMAKE_SOURCE_DIR}/LIB386/COMMON")
+# A header is written again whenever the script that writes it changes.
+set(EMBED_RESOURCE "${CMAKE_SOURCE_DIR}/cmake/EmbedResource.cmake")
 
 set(SPV_GENERATED)
 set(MSL_GENERATED)
@@ -168,8 +170,8 @@ foreach(spv_file
             set(metal_h "${CMAKE_CURRENT_BINARY_DIR}/${spv_base}.metal.h")
             add_custom_command(
                 OUTPUT ${metal_h}
-                COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.metal" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedResource.cmake"
-                DEPENDS ${metal_path}
+                COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.metal" -P "${EMBED_RESOURCE}"
+                DEPENDS ${metal_path} ${EMBED_RESOURCE}
                 COMMENT "Embedding ${spv_base}.metal"
             )
             list(APPEND MSL_GENERATED ${metal_h})
@@ -188,8 +190,8 @@ foreach(spv_file
                 set(dxil_h "${CMAKE_CURRENT_BINARY_DIR}/${spv_base}.dxil.h")
                 add_custom_command(
                     OUTPUT ${dxil_h}
-                    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.dxil" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedResource.cmake"
-                    DEPENDS ${dxil_path}
+                    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.dxil" -P "${EMBED_RESOURCE}"
+                    DEPENDS ${dxil_path} ${EMBED_RESOURCE}
                     COMMENT "Embedding ${spv_base}.dxil"
                 )
                 list(APPEND DXIL_GENERATED ${dxil_h})
@@ -209,8 +211,8 @@ foreach(spv_file
             set(metal_h "${CMAKE_CURRENT_BINARY_DIR}/${spv_base}.metal.h")
             add_custom_command(
                 OUTPUT ${metal_h}
-                COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.metal" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedResource.cmake"
-                DEPENDS ${metal_path}
+                COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.metal" -P "${EMBED_RESOURCE}"
+                DEPENDS ${metal_path} ${EMBED_RESOURCE}
                 COMMENT "Embedding ${spv_base}.metal"
             )
             list(APPEND MSL_GENERATED ${metal_h})
@@ -240,8 +242,8 @@ foreach(spv_file
                 set(dxil_h "${CMAKE_CURRENT_BINARY_DIR}/${spv_base}.dxil.h")
                 add_custom_command(
                     OUTPUT ${dxil_h}
-                    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.dxil" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedResource.cmake"
-                    DEPENDS ${dxil_path}
+                    COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${CMAKE_CURRENT_BINARY_DIR}" "-DFILE=${spv_base}.dxil" -P "${EMBED_RESOURCE}"
+                    DEPENDS ${dxil_path} ${EMBED_RESOURCE}
                     COMMENT "Embedding ${spv_base}.dxil"
                 )
                 list(APPEND DXIL_GENERATED ${dxil_h})
@@ -252,8 +254,8 @@ foreach(spv_file
     if(SDL3GPU_SHADERFORMAT_SPIRV_AVAILABLE)
         add_custom_command(
             OUTPUT ${h_path}
-            COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${embed_source_dir}" "-DFILE=${spv_file}" -P "${CMAKE_SOURCE_DIR}/cmake/EmbedResource.cmake"
-            DEPENDS ${embed_depends}
+            COMMAND ${CMAKE_COMMAND} "-DSOURCE_DIR=${embed_source_dir}" "-DFILE=${spv_file}" -P "${EMBED_RESOURCE}"
+            DEPENDS ${embed_depends} ${EMBED_RESOURCE}
             COMMENT "Embedding ${spv_file}"
         )
         list(APPEND SPV_GENERATED ${h_path})
