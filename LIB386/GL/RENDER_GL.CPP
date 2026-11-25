@@ -258,6 +258,8 @@ static const char *s_clutFragSrc =
     "uniform float uDither;\n"          /* 1 = the dithered Gouraud types' ordered dither */
     "uniform float uTexOffset;\n"       /* textured modes: the texture's start in its atlas page */
     "uniform float uGroundTile;\n"      /* mode 0: the ground's tile size in texels, 0 = none */
+    "uniform sampler2D uTransDst;\n"    /* TRANS: the target under the batch, A = the palette index */
+    "uniform vec2 uTransDstSize;\n"     /* its size in target pixels */
     "uniform float uScaledFogNear;\n"   /* Fill_ScaledFogNear (fog-smooth distance, mode 5) */
     "uniform float uFogRowScale;\n"     /* Fill_Fog_Factor / 65536 (fog-smooth distance, mode 5) */
     "uniform int uAlphaMode;\n"         /* 0=opaque 1=TRANS(semi) 2=TRAME(stipple) */
@@ -297,6 +299,16 @@ static const char *s_clutFragSrc =
     "vec2 atlasTexel(vec2 wrapped) {\n"
     "    float lin = uTexOffset + wrapped.y * 256.0 + wrapped.x;\n"
     "    return vec2(mod(lin, 256.0), min(floor(lin / 256.0), 255.0));\n"
+    "}\n"
+    /* A Gouraud light row added to `base` (a palette colour or a CLUT row): the
+       software's rounding, or for the dithered types the dithered row, kept within
+       the 16 the rounded one is in (a colour's ramp, a fog level's rows). */
+    "float lightIndex(float base, float light) {\n"
+    "    float rounded = base + floor((light + 128.0) / 256.0);\n"
+    "    if (uDither < 0.5)\n"
+    "        return rounded;\n"
+    "    float dithered = base + floor((light + 128.0) / 256.0 + ditherAt(gl_FragCoord.xy));\n"
+    "    return min(dithered, floor(rounded / 16.0) * 16.0 + 15.0);\n"
     "}\n"
     "vec4 clutLookup(float palIdx, float gouraudRow) {\n"
     "    vec2 cuv = vec2((palIdx + 0.5) / 256.0,\n"
@@ -339,7 +351,11 @@ static const char *s_clutFragSrc =
     "    vec4 c10 = clutLookup(t10, gouraudRow);\n"
     "    vec4 c01 = clutLookup(t01, gouraudRow);\n"
     "    vec4 c11 = clutLookup(t11, gouraudRow);\n"
-    "    return mix(mix(c00, c10, fu), mix(c01, c11, fu), fv);\n"
+    /* The colour smoothed; its alpha, the palette index the target keeps
+       for a TRANS polygon to read, one texel's. */
+    "    vec4 m = mix(mix(c00, c10, fu), mix(c01, c11, fu), fv);\n"
+    "    m.a = c00.a;\n"
+    "    return m;\n"
     "}\n"
     "void main() {\n"
     "    vec4 color;\n"
@@ -351,7 +367,6 @@ static const char *s_clutFragSrc =
        is affine in every SW filler (Fill_ZBuf_XSlope steps it across
        the span), so vZ is never corrected. */
     "    vec2 tc = mix(vTexCoord, vTexCoordOverW / vInvW, float(uPerspCorrect));\n"
-    "    float lightAdd = uDither > 0.5 ? ditherAt(gl_FragCoord.xy) : 0.0;\n"
     "    if (uPolyMode == 0) {\n"
     /* Textured: atlas → CLUT → palette */
     "        tc = tc / 256.0;\n"
@@ -360,7 +375,7 @@ static const char *s_clutFragSrc =
     /* SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000.
         The +128 (0x80) rounding bias shifts the CLUT row by 1 in some
         cases — same bias applied in polyMode 2. */
-    "        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;\n"
+    "        float gouraudRow = lightIndex(uCLUTBaseRow, vLight);\n"
     /* SW flat-textured fillers (Filler_TextureFlat / Filler_TextureZFlat)
        index the CLUT at the batch base row and never read Pt_Light, so
        uFlatRow >= 0 pins the row for those types. */
@@ -392,7 +407,7 @@ static const char *s_clutFragSrc =
        SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000 + (color << 16).
        The +0x8000 rounding bias means the palette index is
        (color + (Pt_Light + 128) / 256), not (color + Pt_Light / 256). */
-    "        float palIdx = mod(uFlatColor + floor((vLight + 128.0) / 256.0 + lightAdd), 256.0);\n"
+    "        float palIdx = mod(lightIndex(uFlatColor, vLight), 256.0);\n"
     "        if (uFogRow >= 0.0)\n"
     "            palIdx = floor(texture2D(uCLUT, vec2((palIdx + 0.5) / 256.0, (uFogRow + 0.5) / 256.0)).r * 255.0 + 0.5);\n"
     "        color = texture2D(uPalette,\n"
@@ -490,7 +505,7 @@ static const char *s_clutFragSrc =
     "    } else {\n"
     /* Gouraud table (types 6/7): CLUT lookup, color = column.
        Same +128 rounding bias as polyMode 0. */
-    "        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;\n"
+    "        float gouraudRow = lightIndex(uCLUTBaseRow, vLight);\n"
     "        vec2 clutUV = vec2((uFlatColor + 0.5) / 256.0,\n"
     "                           (gouraudRow + 0.5) / 256.0);\n"
     "        float palIdx = texture2D(uCLUT, clutUV).r * 255.0;\n"
@@ -502,8 +517,14 @@ static const char *s_clutFragSrc =
     "        if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0)\n"
     "            discard;\n"
     "    }\n"
-    "    if (uAlphaMode > 0) {\n"
-    "        color.a = 0.5;\n"
+    /* TRANS, as the software's Filler_Transparent: the palette index under
+       the pixel (the target's alpha, copied for the batch), its low nibble
+       in the polygon's colour band, written whole. TRAME's kept pixels are
+       opaque, as the software's are. */
+    "    if (uAlphaMode == 1) {\n"
+    "        float under = floor(texture2D(uTransDst, gl_FragCoord.xy / uTransDstSize).a * 255.0 + 0.5);\n"
+    "        float res = mod(under, 16.0) + floor(uFlatColor / 16.0) * 16.0;\n"
+    "        color = texture2D(uPalette, vec2((res + 0.5) / 256.0, 0.5));\n"
     "    }\n"
     "    gl_FragColor = color;\n"
     "}\n";
@@ -548,6 +569,13 @@ static GLint s_clut_uFogRow = -1;
 static GLint s_clut_uDither = -1;
 static GLint s_clut_uTexOffset = -1;
 static GLint s_clut_uGroundTile = -1;
+static GLint s_clut_uTransDst = -1;
+static GLint s_clut_uTransDstSize = -1;
+/* The target copied under a TRANS batch: its alpha is the palette index under
+   each pixel. Sized with the target. */
+static GLuint s_transDstTex = 0;
+static U32 s_transDstW = 0;
+static U32 s_transDstH = 0;
 static GLint s_clut_uScaledFogNear = -1;
 static GLint s_clut_uFogRowScale = -1;
 static GLint s_clut_uAlphaMode = -1;
@@ -898,6 +926,8 @@ static S32 GL_CreateContext(U32 resX, U32 resY) {
     s_clut_uDither = glGetUniformLocation(s_clutProgram, "uDither");
     s_clut_uTexOffset = glGetUniformLocation(s_clutProgram, "uTexOffset");
     s_clut_uGroundTile = glGetUniformLocation(s_clutProgram, "uGroundTile");
+    s_clut_uTransDst = glGetUniformLocation(s_clutProgram, "uTransDst");
+    s_clut_uTransDstSize = glGetUniformLocation(s_clutProgram, "uTransDstSize");
     s_clut_uScaledFogNear = glGetUniformLocation(s_clutProgram, "uScaledFogNear");
     s_clut_uFogRowScale = glGetUniformLocation(s_clutProgram, "uFogRowScale");
     s_clut_uAlphaMode = glGetUniformLocation(s_clutProgram, "uAlphaMode");
@@ -1045,6 +1075,12 @@ static void GL_DestroyContext(void) {
     if (s_clutPaletteTex) {
         glDeleteTextures(1, &s_clutPaletteTex);
         s_clutPaletteTex = 0;
+    }
+    if (s_transDstTex) {
+        glDeleteTextures(1, &s_transDstTex);
+        s_transDstTex = 0;
+        s_transDstW = 0;
+        s_transDstH = 0;
     }
     if (s_transPalTex) {
         glDeleteTextures(1, &s_transPalTex);
@@ -1733,6 +1769,61 @@ static void GL_TexUpdatePresent(const void *pixels, U32 pitch, U32 width,
    mode, colour, depth rules and screen scale; this function only translates
    GpuDrawParams into uniforms and draws the packed vertices. */
 
+/* Copies the target's box under a batch (engine pixels times the render scale,
+   rows from the bottom, a pixel's margin) to the same place in s_transDstTex,
+   so the shader samples it at its fragment's position, and binds it on unit 6.
+   Called with the target bound and the CLUT program in use. */
+static void GL_CopyTargetUnder(const GpuVertex *verts, U32 vertexCount) {
+    if (!s_fbo || s_fboWidth == 0 || s_fboHeight == 0 || s_texWidth == 0) {
+        return;
+    }
+    glActiveTexture(GL_TEXTURE6);
+    if (s_transDstTex == 0) {
+        glGenTextures(1, &s_transDstTex);
+    }
+    glBindTexture(GL_TEXTURE_2D, s_transDstTex);
+    if (s_transDstW != s_fboWidth || s_transDstH != s_fboHeight) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)s_fboWidth, (GLsizei)s_fboHeight, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, NULL);
+        s_transDstW = s_fboWidth;
+        s_transDstH = s_fboHeight;
+    }
+    S32 x0 = 0x7FFFFFFF, y0 = 0x7FFFFFFF, x1 = -0x7FFFFFFF, y1 = -0x7FFFFFFF;
+    for (U32 v = 0; v < vertexCount; v++) {
+        if (verts[v].XE < x0)
+            x0 = verts[v].XE;
+        if (verts[v].XE > x1)
+            x1 = verts[v].XE;
+        if (verts[v].YE < y0)
+            y0 = verts[v].YE;
+        if (verts[v].YE > y1)
+            y1 = verts[v].YE;
+    }
+    const S32 scale = (s_fboWidth / s_texWidth > 0) ? (S32)(s_fboWidth / s_texWidth) : 1;
+    S32 fx0 = (x0 - 1) * scale;
+    S32 fx1 = (x1 + 2) * scale;
+    S32 fy0 = (S32)s_fboHeight - (y1 + 2) * scale;
+    S32 fy1 = (S32)s_fboHeight - (y0 - 1) * scale;
+    if (fx0 < 0)
+        fx0 = 0;
+    if (fy0 < 0)
+        fy0 = 0;
+    if (fx1 > (S32)s_fboWidth)
+        fx1 = (S32)s_fboWidth;
+    if (fy1 > (S32)s_fboHeight)
+        fy1 = (S32)s_fboHeight;
+    if (fx1 > fx0 && fy1 > fy0) {
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, fx0, fy0, fx0, fy0, fx1 - fx0, fy1 - fy0);
+    }
+    glUniform1i(s_clut_uTransDst, 6);
+    glUniform2f(s_clut_uTransDstSize, (float)s_fboWidth, (float)s_fboHeight);
+    glActiveTexture(GL_TEXTURE0);
+}
+
 static void GL_DrawTriangles(const GpuVertex *verts, U32 vertexCount,
                              const GpuDrawParams *params) {
     if (vertexCount == 0 || s_clutProgram == 0) {
@@ -1797,11 +1888,18 @@ static void GL_DrawTriangles(const GpuVertex *verts, U32 vertexCount,
        The alpha channel of the target carries the destination palette
        index (the scene palette's alpha byte), so the alpha equation must
        keep it: dst alpha = dst alpha, regardless of the fragment's own. */
-    if (params->blend) {
+    if (params->blend == 2) {
+        /* TRANS: the shader writes the result whole from the index under each
+           pixel, read from a copy of the target's box under the batch made
+           here on the GPU (no read-back). */
+        glDisable(GL_BLEND);
+        GL_CopyTargetUnder(verts, vertexCount);
+    } else if (params->blend && params->alphaMode != 2) {
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO,
                             GL_ONE);
     } else {
+        /* Opaque, and TRAME, whose kept pixels are opaque. */
         glDisable(GL_BLEND);
     }
 

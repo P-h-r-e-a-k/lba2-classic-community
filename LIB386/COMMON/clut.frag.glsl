@@ -76,6 +76,16 @@ vec2 atlasTexel(vec2 wrapped) {
     float lin = uTexOffset + wrapped.y * 256.0 + wrapped.x;
     return vec2(mod(lin, 256.0), min(floor(lin / 256.0), 255.0));
 }
+/* A Gouraud light row added to `base` (a palette colour or a CLUT row): the
+   software's rounding, or for the dithered types the dithered row, kept within
+   the 16 the rounded one is in (a colour's ramp, a fog level's rows). */
+float lightIndex(float base, float light) {
+    float rounded = base + floor((light + 128.0) / 256.0);
+    if (uDither < 0.5)
+        return rounded;
+    float dithered = base + floor((light + 128.0) / 256.0 + ditherAt(gl_FragCoord.xy));
+    return min(dithered, floor(rounded / 16.0) * 16.0 + 15.0);
+}
 vec4 clutLookup(float palIdx, float gouraudRow) {
     vec2 cuv = vec2((palIdx + 0.5) / 256.0,
                     (gouraudRow + 0.5) / 256.0);
@@ -129,7 +139,6 @@ void main() {
        is affine in every SW filler (Fill_ZBuf_XSlope steps it across
        the span), so vZ is never corrected. */
     vec2 tc = mix(vTexCoord, vTexCoordOverW / vInvW, float(uPerspCorrect));
-    float lightAdd = uDither > 0.5 ? ditherAt(gl_FragCoord.xy) : 0.0;
     if (uPolyMode == 0) {
         /* Textured: atlas → CLUT → palette */
         tc = tc / 256.0;
@@ -138,7 +147,7 @@ void main() {
         /* SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000.
            The +128 (0x80) rounding bias shifts the CLUT row by 1 in some
            cases — same bias applied in polyMode 2. */
-        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;
+        float gouraudRow = lightIndex(uCLUTBaseRow, vLight);
         /* SW flat-textured fillers (Filler_TextureFlat / Filler_TextureZFlat)
            index the CLUT at the batch base row and never read Pt_Light, so
            uFlatRow >= 0 pins the row for those types. */
@@ -170,7 +179,7 @@ void main() {
            SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000 + (color << 16).
            The +0x8000 rounding bias means the palette index is
            (color + (Pt_Light + 128) / 256), not (color + Pt_Light / 256). */
-        float palIdx = mod(uFlatColor + floor((vLight + 128.0) / 256.0 + lightAdd), 256.0);
+        float palIdx = mod(lightIndex(uFlatColor, vLight), 256.0);
         if (uFogRow >= 0.0)
             palIdx = floor(texture(uCLUT, vec2((palIdx + 0.5) / 256.0, (uFogRow + 0.5) / 256.0)).r * 255.0 + 0.5);
         color = texture(uPalette,
@@ -266,7 +275,7 @@ void main() {
     } else {
         /* Gouraud table (types 6/7): CLUT lookup, color = column.
             Same +128 rounding bias as polyMode 0. */
-        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;
+        float gouraudRow = lightIndex(uCLUTBaseRow, vLight);
         vec2 clutUV = vec2((uFlatColor + 0.5) / 256.0,
                            (gouraudRow + 0.5) / 256.0);
         float palIdx = texture(uCLUT, clutUV).r * 255.0;
@@ -278,8 +287,12 @@ void main() {
         if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0)
             discard;
     }
-    if (uAlphaMode > 0) {
+    /* TRANS: half its colour over the target. TRAME's kept pixels are opaque,
+       as the software's are. */
+    if (uAlphaMode == 1) {
         color.a = 0.5;
+    } else if (uAlphaMode == 2) {
+        color.a = 1.0;
     }
     FragColor = color;
 }

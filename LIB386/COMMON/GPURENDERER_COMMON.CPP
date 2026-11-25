@@ -731,9 +731,13 @@ static void Common_BuildDrawParams(GpuDrawParams *out) {
         out->chromaKey = (s_currentTypePoly & 4) ? 1 : 0;
     }
 
-    /* Blending for TRANS/TRAME (alphaMode 1/2). INCRUST chroma-keying is a
-       discard, not blending, so Z-write stays enabled there. */
-    out->blend = (out->alphaMode != 0);
+    /* TRANS and TRAME write no depth (alphaMode 1/2). TRANS is 2: the software
+       keeps the palette index under each pixel, its low nibble (its
+       brightness), in the polygon's colour band (Filler_Transparent), which a
+       backend reads from the target under the batch; TRAME is 1, its kept
+       pixels opaque. INCRUST chroma-keying is a discard, not blending, so
+       Z-write stays enabled there. */
+    out->blend = out->alphaMode == 1 ? 2 : out->alphaMode == 2 ? 1 : 0;
 
     out->clutBaseRow = s_batchCLUTBaseRow;
     out->scaledFogNear = s_batchScaledFogNear;

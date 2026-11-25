@@ -47,7 +47,7 @@ typedef struct GpuDrawParams {
     float clutBaseRow;   ///< CLUT row offset captured at batch start
     float scaledFogNear; ///< Fill_ScaledFogNear (fog-smooth, mode 5)
     float fogRowScale;   ///< Fill_Fog_Factor / 65536 (fog-smooth, mode 5)
-    S32 blend;           ///< 1=alpha blending (TRANS/TRAME)
+    S32 blend;           ///< 0 opaque; 1 alpha blending (TRAME, shadow spans); 2 TRANS, the index under each pixel (see Common_BuildDrawParams)
     S32 depthTest;       ///< 0=off 1=GEQUAL (mirror of SW PtrZBuffer >= test)
     S32 depthWrite;      ///< 1=write the offscreen depth target
     // Mode 7 atlas page selector: 0 = brick RG8 (uBrickSize tracks the brick

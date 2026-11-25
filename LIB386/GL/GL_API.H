@@ -76,6 +76,7 @@ typedef ptrdiff_t GLintptr;
 #define GL_TEXTURE3 0x84C3
 #define GL_TEXTURE4 0x84C4
 #define GL_TEXTURE5 0x84C5
+#define GL_TEXTURE6 0x84C6
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_STATIC_DRAW 0x88E4
 #define GL_DYNAMIC_DRAW 0x88E8
