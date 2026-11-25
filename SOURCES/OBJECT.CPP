@@ -5567,6 +5567,13 @@ void AffScene(S32 flagflip) {
        enqueues (GpuRenderer_ClearFBO is called by RefreshGrille). */
     GpuRenderer_BeginFrame();
 
+    /* A GPU target keeps the scene in colours, so a palette change since the
+       scene was last drawn whole (a fade) leaves its stored picture wrong: draw
+       it whole again rather than restore it. The software path keeps indices
+       and never sees this. */
+    if ((flagflip == AFF_OBJETS_FLIP || flagflip == AFF_OBJETS_NO_FLIP) && GpuRenderer_SnapshotStale())
+        flagflip = (flagflip == AFF_OBJETS_FLIP) ? AFF_ALL_FLIP : AFF_ALL_NO_FLIP;
+
     S32 n, c, cmpt;
     S32 dx, dy;
     T_OBJET *ptrobj;

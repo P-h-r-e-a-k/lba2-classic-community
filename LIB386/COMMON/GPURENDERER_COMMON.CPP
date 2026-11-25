@@ -109,6 +109,8 @@ static S32 s_forceSoftwarePolys = 0;
    and the restore is a no-op before that so the first AFF_OBJETS frame of a
    scene cannot composite stale geometry. */
 static S32 s_terrainValid = 0;
+/* The palette the snapshot's colours were resolved through (Common_PaletteSum). */
+static U32 s_terrainPaletteSum = 0;
 
 /* Modal full-2D UI frames (inventory when opened mid-game): within the
    modal's region the Log overlay owns the frame, so palette index 0 there
@@ -262,6 +264,19 @@ static void Common_UploadCLUT(void) {
     if (PtrCLUTFog != NULL) {
         s_backend->TexUpdateCLUT(PtrCLUTFog);
     }
+}
+
+/* A fingerprint of the live palette (FNV-1a over its entries): the target holds
+   colours, not palette indices, so a picture kept from an earlier frame is only
+   right while the palette it was resolved through still is. */
+static U32 Common_PaletteSum(void) {
+    const U32 *lut = GL_GetPaletteLUT();
+    U32 sum = 2166136261u;
+    if (lut == NULL)
+        return sum;
+    for (U32 i = 0; i < 256; i++)
+        sum = (sum ^ lut[i]) * 16777619u;
+    return sum;
 }
 
 static void Common_UploadPalette(void) {
@@ -2414,6 +2429,11 @@ void GpuRenderer_SnapshotTerrain(void) {
        pass before it is copied. */
     GpuRenderer_FlushBatch();
     s_terrainValid = s_backend->TargetSnapshotTerrain() ? 1 : 0;
+    s_terrainPaletteSum = Common_PaletteSum();
+}
+
+S32 GpuRenderer_SnapshotStale(void) {
+    return s_active && s_terrainValid && Common_PaletteSum() != s_terrainPaletteSum;
 }
 
 void GpuRenderer_RestoreTerrain(void) {
@@ -2742,6 +2762,7 @@ S32 GpuRenderer_DrawHudText(S32 x, S32 y, const char *str) {
 S32 GpuRenderer_IsOverlayOpaque(void) { return 0; }
 void GpuRenderer_SnapshotTerrain(void) {}
 void GpuRenderer_RestoreTerrain(void) {}
+S32 GpuRenderer_SnapshotStale(void) { return FALSE; }
 void GpuRenderer_Begin3DPass(void) {}
 void GpuRenderer_End3DPass(void) {}
 

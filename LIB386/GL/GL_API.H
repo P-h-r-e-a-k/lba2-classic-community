@@ -136,6 +136,7 @@ typedef ptrdiff_t GLintptr;
     X(void, glGetProgramiv, (GLuint program, GLenum pname, GLint * params))                              \
     X(void, glGetShaderInfoLog, (GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog))      \
     X(void, glGetShaderiv, (GLuint shader, GLenum pname, GLint * params))                                \
+    X(GLenum, glGetError, (void))                                                                        \
     X(const GLubyte *, glGetString, (GLenum name))                                                       \
     X(GLint, glGetUniformLocation, (GLuint program, const GLchar *name))                                 \
     X(void, glLinkProgram, (GLuint program))                                                             \

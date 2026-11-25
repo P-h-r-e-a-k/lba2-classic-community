@@ -255,6 +255,11 @@ static inline U16 GpuRenderer_IsoWorldZO(S32 x, S32 y, S32 z) {
 // a snapshot was taken.
 void GpuRenderer_SnapshotTerrain(void);
 void GpuRenderer_RestoreTerrain(void);
+// TRUE when the palette has changed since the snapshot. The target holds
+// colours, so a snapshot taken on another palette -- the first frame of a scene
+// draws while it fades in from black -- would be restored dark frame after
+// frame while the camera stands still. The engine redraws the scene instead.
+S32 GpuRenderer_SnapshotStale(void);
 
 // Present pacing. Records the wanted state and applies it to the active
 // backend; called before a backend exists it is remembered and applied at
