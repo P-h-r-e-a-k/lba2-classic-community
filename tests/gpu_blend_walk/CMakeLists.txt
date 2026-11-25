@@ -7,7 +7,7 @@ target_include_directories(test_gpu_blend_walk PRIVATE
     ${CMAKE_SOURCE_DIR}/tests       # test_harness.h
 )
 
-target_link_libraries(test_gpu_blend_walk PRIVATE svg poly sys SDL3::SDL3)
+target_link_libraries(test_gpu_blend_walk PRIVATE svg poly sys)
 
 set_target_properties(test_gpu_blend_walk PROPERTIES CXX_STANDARD 11)
 

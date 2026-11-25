@@ -2,9 +2,11 @@
    The table below is a test fixture, not an additional selectable backend. */
 #include "../test_harness.h"
 
+#include <PLATFORM/LETTERBOX.H>
 #include <PLATFORM/PLATFORM.H>
 #include <SVGA/DIRTYBOX.H>
 #include <SVGA/SCREEN.H>
+#include <SVGA/SDL.H>
 #include <SVGA/VIDEO.H>
 #include <SYSTEM/EVENTS.H>
 #include <SYSTEM/INPUT.H>
@@ -58,6 +60,9 @@ int s_pauseCalls = 0;
 int s_resumeCalls = 0;
 bool s_windowInitialized = false;
 bool s_fullscreen = false;
+PlatformSurfaceKind s_surface = PLATFORM_SURFACE_SOFTWARE;
+int s_glCalls = 0;
+int s_glInterval = -1;
 bool s_vsync = true;
 int s_presentFilter = PLATFORM_FILTER_NEAREST;
 bool s_relativeMouse = false;
@@ -161,6 +166,26 @@ bool PresentFilter(PlatformPresentFilter mode) {
     s_presentFilter = mode;
     return true;
 }
+bool SetSurface(PlatformSurfaceKind kind) {
+    if (kind == PLATFORM_SURFACE_GPU_DEVICE)
+        return false;
+    s_surface = kind;
+    return true;
+}
+PlatformSurfaceKind CurrentSurface() { return s_surface; }
+bool DrawableSize(uint32_t *width, uint32_t *height) {
+    *width = 2 * s_width;
+    *height = 2 * s_height;
+    return true;
+}
+const struct GpuRendererBackend *NoGpuRenderer() { return NULL; }
+bool GLCall() { return ++s_glCalls > 0; }
+void GLAction() { ++s_glCalls; }
+void *GLProc(const char *name) { return strcmp(name, "glClear") == 0 ? (void *)&s_glCalls : NULL; }
+bool GLInterval(int32_t interval) {
+    s_glInterval = interval;
+    return true;
+}
 void RelativeMouse(bool enabled) { s_relativeMouse = enabled; }
 void MouseGrab(bool enabled) { s_mouseGrab = enabled; }
 void NotePresent(char stage) {
@@ -250,6 +275,16 @@ PlatformInterface Fixture() {
     api.window.set_relative_mouse = RelativeMouse;
     api.window.set_mouse_grab = MouseGrab;
     api.window.present = Present;
+    api.window.set_surface = SetSurface;
+    api.window.surface = CurrentSurface;
+    api.window.drawable_size = DrawableSize;
+    api.window.gpu_renderer = NoGpuRenderer;
+    api.gl.create_context = GLCall;
+    api.gl.destroy_context = GLAction;
+    api.gl.make_current = GLCall;
+    api.gl.proc_address = GLProc;
+    api.gl.swap = GLAction;
+    api.gl.set_swap_interval = GLInterval;
     api.input.keyboard_state = Keyboard;
     api.input.keycode = Keycode;
     api.input.scancode_name = KeyName;
@@ -316,6 +351,114 @@ static void test_c_header_and_window_dispatch() {
     WindowToSurfaceCoords(12, 8, &x, &y);
     ASSERT_EQ_INT(6, x);
     ASSERT_EQ_INT(4, y);
+
+    ASSERT_EQ_INT(PLATFORM_SURFACE_SOFTWARE, Window_Surface());
+    ASSERT_TRUE(Window_SetSurface(PLATFORM_SURFACE_OPENGL));
+    ASSERT_EQ_INT(PLATFORM_SURFACE_OPENGL, Window_Surface());
+    ASSERT_TRUE(!Window_SetSurface(PLATFORM_SURFACE_GPU_DEVICE));
+    ASSERT_EQ_INT(PLATFORM_SURFACE_OPENGL, Window_Surface());
+    ASSERT_TRUE(Window_DrawableSize(&width, &height));
+    ASSERT_EQ_UINT(16, width);
+    ASSERT_EQ_UINT(12, height);
+    s_glCalls = 0;
+    ASSERT_TRUE(Window_CreateGLContext());
+    ASSERT_TRUE(Window_GLMakeCurrent());
+    Window_GL_SwapWindow();
+    Window_DestroyGLContext();
+    ASSERT_EQ_INT(4, s_glCalls);
+    ASSERT_TRUE(Window_GLProcAddress("glClear") == (void *)&s_glCalls);
+    ASSERT_TRUE(Window_GLProcAddress("glNothing") == NULL);
+    ASSERT_TRUE(Window_GLSetSwapInterval(0));
+    ASSERT_EQ_INT(0, s_glInterval);
+    ASSERT_TRUE(Window_SetSurface(PLATFORM_SURFACE_SOFTWARE));
+}
+
+/* Both renderers draw into this rectangle and the window maps the pointer back
+   through it: the frame's aspect, centred, the free side even. */
+static void test_letterbox() {
+    PlatformRect r = Platform_Letterbox(1280, 720, 640, 480);
+    ASSERT_EQ_INT(160, r.x);
+    ASSERT_EQ_INT(0, r.y);
+    ASSERT_EQ_INT(960, r.w);
+    ASSERT_EQ_INT(720, r.h);
+    r = Platform_Letterbox(1000, 1000, 640, 480);
+    ASSERT_EQ_INT(0, r.x);
+    ASSERT_EQ_INT(125, r.y);
+    ASSERT_EQ_INT(1000, r.w);
+    ASSERT_EQ_INT(750, r.h);
+    /* 848x480 in 1023x579: the computed width, 1023, rounds up to 1024 and
+       is held to the window. */
+    r = Platform_Letterbox(1023, 579, 848, 480);
+    ASSERT_EQ_INT(0, r.x);
+    ASSERT_EQ_INT(0, r.y);
+    ASSERT_EQ_INT(1023, r.w);
+    ASSERT_EQ_INT(579, r.h);
+    r = Platform_Letterbox(0, 600, 640, 480);
+    ASSERT_EQ_INT(0, r.w);
+    ASSERT_EQ_INT(600, r.h);
+}
+
+/* A GPU backend gets the presented frame's palette indices as they are, or,
+   when an overlay has to draw, the frame in ARGB with entry 0 see-through. */
+static const void *s_gpuPixels = NULL;
+static U32 s_gpuPitch = 0;
+static S32 s_gpuIndexed = -1;
+static std::vector<U32> s_gpuArgb;
+static S32 s_gpuNeedsArgb = FALSE;
+static void GpuPresent(const void *pixels, U32 pitch, U32 width, U32 height, S32, S32 indexed) {
+    s_gpuPixels = pixels;
+    s_gpuPitch = pitch;
+    s_gpuIndexed = indexed;
+    if (!indexed) {
+        s_gpuArgb.resize((size_t)width * height);
+        for (U32 y = 0; y < height; ++y)
+            memcpy(&s_gpuArgb[(size_t)y * width], (const U8 *)pixels + (size_t)y * pitch, width * 4);
+    }
+}
+static S32 GpuActive(void) { return TRUE; }
+static S32 GpuNeedsArgb(void) { return s_gpuNeedsArgb; }
+static void test_gpu_present() {
+    std::vector<U8> indexed(8 * 6);
+    for (size_t i = 0; i < indexed.size(); ++i)
+        indexed[i] = (U8)(i % 4);
+    Log = &indexed[0];
+    ASSERT_TRUE(InitVideo());
+    ASSERT_TRUE(CreateVideoSurface(8, 6));
+    U8 palette[768];
+    for (size_t i = 0; i < sizeof(palette); ++i)
+        palette[i] = (U8)(i + 1);
+    SetVideoPaletteSync(palette);
+    const U32 *lut = GL_GetPaletteLUT();
+    ASSERT_EQ_UINT(0xFF010203, lut[0]);
+    ASSERT_EQ_UINT(0xFF040506, lut[1]);
+    SetGpuPresentHooks(GpuPresent, GpuActive);
+    SetPrePresentNeedsArgb(GpuNeedsArgb);
+    T_BOX area = {0, 0, 8, 6};
+    const int softwarePresents = s_presentCalls;
+    LockVideoSurface();
+    CopyVideoArea(Phys, Log, TabOffPhysLine, &area);
+    UnlockVideoSurface();
+    ASSERT_EQ_INT(softwarePresents, s_presentCalls);
+    ASSERT_TRUE(s_gpuPixels == Phys);
+    ASSERT_EQ_INT(TRUE, s_gpuIndexed);
+    ASSERT_EQ_UINT(8, s_gpuPitch);
+
+    s_gpuNeedsArgb = TRUE;
+    SetPrePresentCallback(MainOverlay);
+    LockVideoSurface();
+    CopyVideoArea(Phys, Log, TabOffPhysLine, &area);
+    UnlockVideoSurface();
+    ASSERT_EQ_INT(FALSE, s_gpuIndexed);
+    ASSERT_EQ_UINT(32, s_gpuPitch);
+    ASSERT_EQ_UINT(0xFF123456, s_gpuArgb[0]);
+    ASSERT_EQ_UINT(0xFF040506, s_gpuArgb[1]);
+    ASSERT_EQ_UINT(0x00010203, s_gpuArgb[4]);
+    SetPrePresentCallback(NULL);
+    SetPrePresentNeedsArgb(NULL);
+    SetGpuPresentHooks(NULL, NULL);
+    s_gpuNeedsArgb = FALSE;
+    DestroyVideoSurface();
+    Log = NULL;
 }
 
 static int ConsumeKey(const PlatformEvent *event) {
@@ -937,6 +1080,8 @@ int main() {
         !CreateWindowSurface(8, 6, false))
         return 1;
     RUN_TEST(test_c_header_and_window_dispatch);
+    RUN_TEST(test_letterbox);
+    RUN_TEST(test_gpu_present);
     RUN_TEST(test_keyboard_layout_filters_and_replay_order);
     RUN_TEST(test_mouse_and_focus_event_order);
     RUN_TEST(test_wall_clock_wrap_and_fixed_dt);

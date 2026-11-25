@@ -6,7 +6,6 @@
 #include <SYSTEM/WINDOW.H>
 
 #include <PLATFORM/PLATFORM.H>
-#include <PLATFORM/STAGING_BUFFER.H>
 #include <SVGA/SDL.H>
 #include <assert.h>
 #include <stdlib.h>
@@ -44,8 +43,10 @@ static GpuIsActiveFn s_gpuIsActive = NULL;
    it registers. */
 static GpuVSyncFn s_gpuVSync = NULL;
 static S32 s_gpuVSyncWanted = 1;
-/* The frame in ARGB, for a GPU present that an overlay has to draw on. */
-static StagingBuffer s_gpuArgb = {NULL, 0, 0};
+/* The frame in ARGB, for a GPU present that an overlay has to draw on; kept
+   between frames and remade when the frame's size changes. */
+static U32 *s_gpuArgb = NULL;
+static size_t s_gpuArgbPixels = 0;
 static U32 s_paletteArgb[PAL_MAX_COLORS];
 
 static void PresentFrame();
@@ -63,7 +64,9 @@ bool InitVideo() {
 void EndVideo() { DestroyVideoSurface(); }
 
 void DestroyVideoSurface() {
-    StagingBufferFree(&s_gpuArgb);
+    free(s_gpuArgb);
+    s_gpuArgb = NULL;
+    s_gpuArgbPixels = 0;
     if (Phys) {
         free(Phys);
         Phys = NULL;
@@ -235,11 +238,17 @@ static void PresentFrameGpu(const U8 *palette) {
         s_gpuPresent(Phys, VideoSurfacePitch(), ModeResX, ModeResY, FALSE, TRUE);
         return;
     }
-    U32 *argb = (U32 *)StagingBufferEnsure(&s_gpuArgb, ModeResX, ModeResY);
-    if (argb == NULL) {
-        Log_Error("Unable to allocate the GPU present's ARGB frame at %ux%u", ModeResX, ModeResY);
-        return;
+    const size_t pixels = (size_t)ModeResX * (size_t)ModeResY;
+    if (s_gpuArgbPixels != pixels) {
+        free(s_gpuArgb);
+        s_gpuArgb = (U32 *)malloc(pixels * sizeof(U32));
+        s_gpuArgbPixels = s_gpuArgb != NULL ? pixels : 0;
+        if (s_gpuArgb == NULL) {
+            Log_Error("Unable to allocate the GPU present's ARGB frame at %ux%u", ModeResX, ModeResY);
+            return;
+        }
     }
+    U32 *argb = s_gpuArgb;
     U32 lut[PAL_MAX_COLORS];
     for (S32 i = 0; i < PAL_MAX_COLORS; ++i) {
         lut[i] = 0xFF000000u | ((U32)palette[i * 3] << 16) | ((U32)palette[i * 3 + 1] << 8) | (U32)palette[i * 3 + 2];

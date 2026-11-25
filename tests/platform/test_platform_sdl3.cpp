@@ -224,6 +224,76 @@ static void test_window_mapping_and_capabilities() {
     ASSERT_EQ_INT(24, h);
 }
 
+static SDL_Window *test_window();
+
+/* The dummy driver has no OpenGL: the OpenGL surface is refused and the window
+   is a software one again, presenting as before. A GPU-device surface is a bare
+   window, mapped through the GPU renderers' letterbox. */
+static void test_surfaces() {
+    ASSERT_TRUE(CreateWindowSurface(1280, 720, false));
+    ASSERT_TRUE(ResizeWindowSurface(640, 480, true));
+    ASSERT_EQ_INT(PLATFORM_SURFACE_SOFTWARE, g_platform.window.surface());
+    ASSERT_TRUE(g_platform.window.set_surface(PLATFORM_SURFACE_SOFTWARE));
+    g_platform.system.clear_error();
+    ASSERT_TRUE(!g_platform.gl.create_context());
+    ASSERT_TRUE(g_platform.gl.proc_address("glClear") == NULL);
+    ASSERT_TRUE(!g_platform.gl.make_current());
+    ASSERT_TRUE(!g_platform.gl.set_swap_interval(0));
+    g_platform.gl.swap();
+    g_platform.gl.destroy_context();
+
+    g_platform.system.clear_error();
+    ASSERT_TRUE(!g_platform.window.set_surface(PLATFORM_SURFACE_OPENGL));
+    ASSERT_TRUE(g_platform.system.get_error()[0] != '\0');
+    ASSERT_EQ_INT(PLATFORM_SURFACE_SOFTWARE, g_platform.window.surface());
+    ASSERT_TRUE(test_window() != NULL);
+    uint8_t pixels[640 * 480] = {0};
+    uint8_t palette[768] = {0};
+    PlatformFrame frame = {pixels, 640, 480, 640, palette, NULL};
+    ASSERT_TRUE(g_platform.window.present(&frame));
+
+    ASSERT_TRUE(g_platform.window.set_surface(PLATFORM_SURFACE_GPU_DEVICE));
+    ASSERT_EQ_INT(PLATFORM_SURFACE_GPU_DEVICE, g_platform.window.surface());
+    ASSERT_TRUE(test_window() != NULL);
+    int32_t w = 0, h = 0;
+    ASSERT_TRUE(g_platform.window.size(&w, &h));
+    ASSERT_EQ_INT(1280, w);
+    ASSERT_EQ_INT(720, h);
+    uint32_t dw = 0, dh = 0;
+    ASSERT_TRUE(g_platform.window.drawable_size(&dw, &dh));
+    ASSERT_EQ_UINT(1280, dw);
+    ASSERT_EQ_UINT(720, dh);
+    g_platform.system.clear_error();
+    ASSERT_TRUE(!g_platform.window.present(&frame));
+    /* 640x480 in 1280x720: a 960-wide picture from x 160. */
+    int32_t x = -1, y = -1;
+    g_platform.window.surface_coords(160, 0, &x, &y);
+    ASSERT_EQ_INT(0, x);
+    ASSERT_EQ_INT(0, y);
+    g_platform.window.surface_coords(640, 360, &x, &y);
+    ASSERT_EQ_INT(320, x);
+    ASSERT_EQ_INT(240, y);
+    g_platform.window.surface_coords(0, 719, &x, &y);
+    ASSERT_EQ_INT(0, x);
+    ASSERT_EQ_INT(479, y);
+    ASSERT_TRUE(g_platform.window.gpu_renderer() == g_platform.window.gpu_renderer());
+
+    ASSERT_TRUE(g_platform.window.set_surface(PLATFORM_SURFACE_SOFTWARE));
+    ASSERT_EQ_INT(PLATFORM_SURFACE_SOFTWARE, g_platform.window.surface());
+    ASSERT_TRUE(g_platform.window.present(&frame));
+    g_platform.window.destroy();
+
+    /* Before create: the window is made with the surface asked for. */
+    ASSERT_TRUE(g_platform.window.set_surface(PLATFORM_SURFACE_GPU_DEVICE));
+    ASSERT_TRUE(CreateWindowSurface(320, 200, false));
+    ASSERT_EQ_INT(PLATFORM_SURFACE_GPU_DEVICE, g_platform.window.surface());
+    ASSERT_TRUE(test_window() != NULL);
+    g_platform.window.destroy();
+    ASSERT_TRUE(g_platform.window.set_surface(PLATFORM_SURFACE_SOFTWARE));
+    ASSERT_TRUE(!g_platform.window.set_surface((PlatformSurfaceKind)7));
+    g_platform.system.clear_error();
+}
+
 static void test_fullscreen_request_without_surface() {
     g_platform.window.set_fullscreen(true);
     ASSERT_TRUE(g_platform.window.get_fullscreen());
@@ -770,6 +840,7 @@ int main() {
     RUN_TEST(test_gamepad_button_axis_and_handle_mapping);
     RUN_TEST(test_dialog_worker_result_and_error_ownership);
     g_platform.window.destroy();
+    RUN_TEST(test_surfaces);
     RUN_TEST(test_fullscreen_request_without_surface);
     int count = -1;
     SDL_Window **windows = SDL_GetWindows(&count);
