@@ -77,6 +77,13 @@ typedef struct GpuDrawParams {
     // (the SW flat-textured fillers never look at Pt_Light); -1 keeps the
     // light-derived row. Appended last so the std140 block matches.
     float flatRow;
+    // The fog fillers' palette row (Fill_Logical_Palette): >= 0, the CLUT row
+    // a Gouraud colour (mode 2) or a texel used as a palette index (mode 4)
+    // passes through, as the software's fog fillers do; -1, none.
+    float fogRow;
+    // 1 for the dithered Gouraud types: their light row takes an ordered
+    // dither, as the software's dithering fillers spread it; 0 rounds it.
+    float dither;
 } GpuDrawParams;
 
 //──────────────────────────────────────────────────────────────────────────

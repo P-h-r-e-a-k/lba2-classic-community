@@ -40,6 +40,8 @@ layout(std140, set = 3, binding = 0) uniform GpuParams {
     float uBlendDstW;     /* dst rect width in pixels (mode 8) */
     float uBlendDstH;     /* dst rect height in pixels (mode 8) */
     float uFlatRow;       /* mode 0: >= 0 pins the CLUT row, -1 = light-derived */
+    float uFogRow;        /* modes 2, 4: the fog fillers' palette row, -1 = none */
+    float uDither;        /* 1 = the dithered Gouraud types' ordered dither */
 };
 layout(location = 0) in vec2 vTexCoord;
 layout(location = 1) in vec2 vTexCoordOverW;
@@ -53,6 +55,18 @@ layout(location = 0) out vec4 FragColor;
 /* Look up a palette index through the CLUT, returning the final RGBA
    color.  `palIdx` is the raw atlas texel (palette index) and
    `gouraudRow` the CLUT row selected by the gouraud intensity. */
+/* The dithered Gouraud types' light row: a 4x4 ordered dither added before
+   the row is taken, so a slope of light that the software's dithering
+   fillers spread over neighbouring rows does not come out as hard bands. */
+float bayer2(vec2 p) {
+    float x = mod(p.x, 2.0);
+    float y = mod(p.y, 2.0);
+    return 2.0 * abs(x - y) + y;
+}
+float ditherAt(vec2 frag) {
+    vec2 f = floor(frag);
+    return (4.0 * bayer2(f) + bayer2(floor(f / 2.0)) + 0.5) / 16.0;
+}
 vec4 clutLookup(float palIdx, float gouraudRow) {
     vec2 cuv = vec2((palIdx + 0.5) / 256.0,
                     (gouraudRow + 0.5) / 256.0);
@@ -103,6 +117,7 @@ void main() {
        is affine in every SW filler (Fill_ZBuf_XSlope steps it across
        the span), so vZ is never corrected. */
     vec2 tc = mix(vTexCoord, vTexCoordOverW / vInvW, float(uPerspCorrect));
+    float lightAdd = uDither > 0.5 ? ditherAt(gl_FragCoord.xy) : 0.0;
     if (uPolyMode == 0) {
         /* Textured: atlas → CLUT → palette */
         tc = tc / 256.0;
@@ -111,7 +126,7 @@ void main() {
         /* SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000.
            The +128 (0x80) rounding bias shifts the CLUT row by 1 in some
            cases — same bias applied in polyMode 2. */
-        float gouraudRow = floor((vLight + 128.0) / 256.0) + uCLUTBaseRow;
+        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;
         /* SW flat-textured fillers (Filler_TextureFlat / Filler_TextureZFlat)
            index the CLUT at the batch base row and never read Pt_Light, so
            uFlatRow >= 0 pins the row for those types. */
@@ -144,7 +159,9 @@ void main() {
            SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000 + (color << 16).
            The +0x8000 rounding bias means the palette index is
            (color + (Pt_Light + 128) / 256), not (color + Pt_Light / 256). */
-        float palIdx = mod(uFlatColor + floor((vLight + 128.0) / 256.0), 256.0);
+        float palIdx = mod(uFlatColor + floor((vLight + 128.0) / 256.0 + lightAdd), 256.0);
+        if (uFogRow >= 0.0)
+            palIdx = floor(texture(uCLUT, vec2((palIdx + 0.5) / 256.0, (uFogRow + 0.5) / 256.0)).r * 255.0 + 0.5);
         color = texture(uPalette,
                  vec2((palIdx + 0.5) / 256.0, 0.5));
     } else if (uPolyMode == 4) {
@@ -163,6 +180,8 @@ void main() {
         /* Chroma key: atlas texel 0 = transparent.
            Only INCRUST types have chroma key. */
         if (uChromaKey != 0 && palIdx < 0.5) discard;
+        if (uFogRow >= 0.0)
+            palIdx = floor(texture(uCLUT, vec2((floor(palIdx + 0.5) + 0.5) / 256.0, (uFogRow + 0.5) / 256.0)).r * 255.0 + 0.5);
         color = texture(uPalette,
                  vec2((palIdx + 0.5) / 256.0, 0.5));
     } else if (uPolyMode == 5) {
@@ -238,7 +257,7 @@ void main() {
     } else {
         /* Gouraud table (types 6/7): CLUT lookup, color = column.
             Same +128 rounding bias as polyMode 0. */
-        float gouraudRow = floor((vLight + 128.0) / 256.0) + uCLUTBaseRow;
+        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;
         vec2 clutUV = vec2((uFlatColor + 0.5) / 256.0,
                            (gouraudRow + 0.5) / 256.0);
         float palIdx = texture(uCLUT, clutUV).r * 255.0;

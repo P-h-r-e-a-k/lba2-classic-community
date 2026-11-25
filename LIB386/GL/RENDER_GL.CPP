@@ -254,6 +254,8 @@ static const char *s_clutFragSrc =
     "uniform float uFlatColor;\n"       /* palette index (mode 1) / CLUT column (mode 3) */
     "uniform float uCLUTBaseRow;\n"     /* CLUT row offset for gouraud table (mode 3) */
     "uniform float uFlatRow;\n"         /* mode 0: >= 0 pins the CLUT row, -1 = light-derived */
+    "uniform float uFogRow;\n"          /* modes 2, 4: the fog fillers' palette row, -1 = none */
+    "uniform float uDither;\n"          /* 1 = the dithered Gouraud types' ordered dither */
     "uniform float uScaledFogNear;\n"   /* Fill_ScaledFogNear (fog-smooth distance, mode 5) */
     "uniform float uFogRowScale;\n"     /* Fill_Fog_Factor / 65536 (fog-smooth distance, mode 5) */
     "uniform int uAlphaMode;\n"         /* 0=opaque 1=TRANS(semi) 2=TRAME(stipple) */
@@ -275,6 +277,18 @@ static const char *s_clutFragSrc =
     /* Look up a palette index through the CLUT, returning the final RGBA
        color.  `palIdx` is the raw atlas texel (palette index) and
        `gouraudRow` the CLUT row selected by the gouraud intensity. */
+    /* The dithered Gouraud types' light row: a 4x4 ordered dither added before
+       the row is taken, so a slope of light that the software's dithering
+       fillers spread over neighbouring rows does not come out as hard bands. */
+    "float bayer2(vec2 p) {\n"
+    "    float x = mod(p.x, 2.0);\n"
+    "    float y = mod(p.y, 2.0);\n"
+    "    return 2.0 * abs(x - y) + y;\n"
+    "}\n"
+    "float ditherAt(vec2 frag) {\n"
+    "    vec2 f = floor(frag);\n"
+    "    return (4.0 * bayer2(f) + bayer2(floor(f / 2.0)) + 0.5) / 16.0;\n"
+    "}\n"
     "vec4 clutLookup(float palIdx, float gouraudRow) {\n"
     "    vec2 cuv = vec2((palIdx + 0.5) / 256.0,\n"
     "                     (gouraudRow + 0.5) / 256.0);\n"
@@ -325,6 +339,7 @@ static const char *s_clutFragSrc =
        is affine in every SW filler (Fill_ZBuf_XSlope steps it across
        the span), so vZ is never corrected. */
     "    vec2 tc = mix(vTexCoord, vTexCoordOverW / vInvW, float(uPerspCorrect));\n"
+    "    float lightAdd = uDither > 0.5 ? ditherAt(gl_FragCoord.xy) : 0.0;\n"
     "    if (uPolyMode == 0) {\n"
     /* Textured: atlas → CLUT → palette */
     "        tc = tc / 256.0;\n"
@@ -333,7 +348,7 @@ static const char *s_clutFragSrc =
     /* SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000.
         The +128 (0x80) rounding bias shifts the CLUT row by 1 in some
         cases — same bias applied in polyMode 2. */
-    "        float gouraudRow = floor((vLight + 128.0) / 256.0) + uCLUTBaseRow;\n"
+    "        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;\n"
     /* SW flat-textured fillers (Filler_TextureFlat / Filler_TextureZFlat)
        index the CLUT at the batch base row and never read Pt_Light, so
        uFlatRow >= 0 pins the row for those types. */
@@ -366,7 +381,9 @@ static const char *s_clutFragSrc =
        SW init: Fill_CurGouraudMin = (Pt_Light << 8) + 0x8000 + (color << 16).
        The +0x8000 rounding bias means the palette index is
        (color + (Pt_Light + 128) / 256), not (color + Pt_Light / 256). */
-    "        float palIdx = mod(uFlatColor + floor((vLight + 128.0) / 256.0), 256.0);\n"
+    "        float palIdx = mod(uFlatColor + floor((vLight + 128.0) / 256.0 + lightAdd), 256.0);\n"
+    "        if (uFogRow >= 0.0)\n"
+    "            palIdx = floor(texture2D(uCLUT, vec2((palIdx + 0.5) / 256.0, (uFogRow + 0.5) / 256.0)).r * 255.0 + 0.5);\n"
     "        color = texture2D(uPalette,\n"
     "                 vec2((palIdx + 0.5) / 256.0, 0.5));\n"
     "    } else if (uPolyMode == 4) {\n"
@@ -385,6 +402,8 @@ static const char *s_clutFragSrc =
     /* Chroma key: atlas texel 0 = transparent.
        Only INCRUST types have chroma key. */
     "        if (uChromaKey != 0 && palIdx < 0.5) discard;\n"
+    "        if (uFogRow >= 0.0)\n"
+    "            palIdx = floor(texture2D(uCLUT, vec2((floor(palIdx + 0.5) + 0.5) / 256.0, (uFogRow + 0.5) / 256.0)).r * 255.0 + 0.5);\n"
     "        color = texture2D(uPalette,\n"
     "                 vec2((palIdx + 0.5) / 256.0, 0.5));\n"
     "    } else if (uPolyMode == 5) {\n"
@@ -462,7 +481,7 @@ static const char *s_clutFragSrc =
     "    } else {\n"
     /* Gouraud table (types 6/7): CLUT lookup, color = column.
        Same +128 rounding bias as polyMode 0. */
-    "        float gouraudRow = floor((vLight + 128.0) / 256.0) + uCLUTBaseRow;\n"
+    "        float gouraudRow = floor((vLight + 128.0) / 256.0 + lightAdd) + uCLUTBaseRow;\n"
     "        vec2 clutUV = vec2((uFlatColor + 0.5) / 256.0,\n"
     "                           (gouraudRow + 0.5) / 256.0);\n"
     "        float palIdx = texture2D(uCLUT, clutUV).r * 255.0;\n"
@@ -516,6 +535,8 @@ static GLint s_clut_uPolyMode = -1;
 static GLint s_clut_uFlatColor = -1;
 static GLint s_clut_uCLUTBaseRow = -1;
 static GLint s_clut_uFlatRow = -1;
+static GLint s_clut_uFogRow = -1;
+static GLint s_clut_uDither = -1;
 static GLint s_clut_uScaledFogNear = -1;
 static GLint s_clut_uFogRowScale = -1;
 static GLint s_clut_uAlphaMode = -1;
@@ -862,6 +883,8 @@ static S32 GL_CreateContext(U32 resX, U32 resY) {
     s_clut_uFlatColor = glGetUniformLocation(s_clutProgram, "uFlatColor");
     s_clut_uCLUTBaseRow = glGetUniformLocation(s_clutProgram, "uCLUTBaseRow");
     s_clut_uFlatRow = glGetUniformLocation(s_clutProgram, "uFlatRow");
+    s_clut_uFogRow = glGetUniformLocation(s_clutProgram, "uFogRow");
+    s_clut_uDither = glGetUniformLocation(s_clutProgram, "uDither");
     s_clut_uScaledFogNear = glGetUniformLocation(s_clutProgram, "uScaledFogNear");
     s_clut_uFogRowScale = glGetUniformLocation(s_clutProgram, "uFogRowScale");
     s_clut_uAlphaMode = glGetUniformLocation(s_clutProgram, "uAlphaMode");
@@ -1733,6 +1756,8 @@ static void GL_DrawTriangles(const GpuVertex *verts, U32 vertexCount,
     glUniform1i(s_clut_uChromaKey, params->chromaKey);
     glUniform1f(s_clut_uCLUTBaseRow, params->clutBaseRow);
     glUniform1f(s_clut_uFlatRow, params->flatRow);
+    glUniform1f(s_clut_uFogRow, params->fogRow);
+    glUniform1f(s_clut_uDither, params->dither);
     glUniform1f(s_clut_uScaledFogNear, params->scaledFogNear);
     glUniform1f(s_clut_uFogRowScale, params->fogRowScale);
     if (params->polyMode == 7) {

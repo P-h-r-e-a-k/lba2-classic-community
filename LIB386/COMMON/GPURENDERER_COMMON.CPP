@@ -135,6 +135,7 @@ static U32 s_currentTypePoly = 0;
 static U32 s_currentColorPoly = 0;
 static const void *s_batchAtlas = NULL;
 static float s_batchCLUTBaseRow = 0.0f;
+static float s_batchFogRow = -1.0f; /* the fog fillers' palette row, or -1 */
 static float s_batchScaledFogNear = 0.0f;
 static float s_batchFogRowScale = 0.0f;
 static const void *s_batchCLUTGouraud = NULL;
@@ -617,6 +618,16 @@ static void Common_PunchSpriteLog(const GpuBrickRect *rect, S32 x0, S32 y0,
 static void Common_BuildDrawParams(GpuDrawParams *out) {
     memset(out, 0, sizeof *out);
     out->flatRow = -1.0f;
+    out->fogRow = (s_currentTypePoly <= POLY_TEXTURE_Z_FOG) ? s_batchFogRow : -1.0f;
+    /* The dithered Gouraud types, as the software's fillers dither them: 5 and
+       7 in every filler bank, the textured 11 and 15 only in the plain and fog
+       banks (the Z-buffered and NZW banks take the plain Gouraud texture
+       fillers there), 19 and 23 never. */
+    out->dither = (s_currentTypePoly == 5 || s_currentTypePoly == 7 ||
+                   ((s_currentTypePoly == POLY_TEXTURE_DITHER || s_currentTypePoly == POLY_TEXTURE_INCRUST_DITHER) &&
+                    !s_batchZBuffer && !s_batchNZW))
+                      ? 1.0f
+                      : 0.0f;
     out->clipX0 = s_batchClipX0;
     out->clipY0 = s_batchClipY0;
     out->clipX1 = s_batchClipX1;
@@ -2042,9 +2053,25 @@ S32 GpuRenderer_RenderTriangleList(S32 typePoly, S32 colorPoly,
         }
     }
 
+    /* The fog fillers' palette row (Fill_Flag_Fog: exterior bodies and
+       decors). The solid, flat and trame types take their colour through
+       Fill_Logical_Palette, the current CLUT row (Jmp_SolidFog, Jmp_TrameFog
+       and their Z-buffered and NZW kin); the Gouraud types and the textures
+       whose texel is the palette index look each pixel up through it
+       (Filler_GouraudFog, Filler_DitherFog, Filler_TextureFog). */
+    float fogRow = -1.0f;
+    if (Fill_Flag_Fog && PtrTruePal != NULL && PtrCLUTFog != NULL) {
+        if (typePoly == 0 || typePoly == 1 || typePoly == 3) {
+            colorPoly = Fill_Logical_Palette[colorPoly & 0xFF];
+        } else if (typePoly == 4 || typePoly == 5 || typePoly == POLY_TEXTURE ||
+                   typePoly == POLY_TEXTURE_INCRUST) {
+            fogRow = (float)(((const U8 *)PtrTruePal - (const U8 *)PtrCLUTFog) >> 8);
+        }
+    }
+
     /* Flush on any change that alters the draw state: type, colour, atlas
-       page, CLUT fog row, Z-buffer mode, 3D-pass mode, or the software
-       clip window (the backends scissor to it). SetCLUT runs per terrain
+       page, CLUT fog row, the fog fillers' palette row, Z-buffer mode,
+       3D-pass mode, or the software clip window (the backends scissor to it). SetCLUT runs per terrain
        tile with a different fog distance, so a tile boundary must flush or
        neighbouring tiles would render at the wrong brightness. */
     if (s_batchVertCount > 0) {
@@ -2053,6 +2080,7 @@ S32 GpuRenderer_RenderTriangleList(S32 typePoly, S32 colorPoly,
             (typePoly >= POLY_TEXTURE &&
              s_batchAtlas != (const void *)PtrMap) ||
             s_batchCLUTGouraud != (const void *)PtrCLUTGouraud ||
+            s_batchFogRow != fogRow ||
             s_batchZBuffer != Fill_Flag_ZBuffer ||
             s_batchNZW != Fill_Flag_NZW ||
             s_batch3DPass != Fill_Flag_3DPass ||
@@ -2069,6 +2097,7 @@ S32 GpuRenderer_RenderTriangleList(S32 typePoly, S32 colorPoly,
         s_batchAtlas = (const void *)PtrMap;
     }
     s_batchCLUTGouraud = (const void *)PtrCLUTGouraud;
+    s_batchFogRow = fogRow;
     s_batchZBuffer = Fill_Flag_ZBuffer;
     s_batchNZW = Fill_Flag_NZW;
     s_batch3DPass = Fill_Flag_3DPass;
