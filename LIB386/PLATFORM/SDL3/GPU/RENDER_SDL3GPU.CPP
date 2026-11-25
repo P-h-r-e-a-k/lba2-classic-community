@@ -119,7 +119,7 @@ typedef struct S3GpuParams {
     float flatRow;   /* mode 0: >= 0 pins the CLUT row, -1 = light-derived */
     float fogRow;    /* modes 2, 4: the fog fillers' palette row, -1 = none */
     float dither;    /* 1 = the dithered Gouraud types' ordered dither */
-    float padEnd[1]; /* struct size stays a 16-byte multiple for SDL */
+    float texOffset; /* textured modes: the texture's start in its atlas page; the struct a 16-byte multiple */
 } S3GpuParams;
 
 /* Present params. Must match the std140 PresentParams block in
@@ -2161,7 +2161,7 @@ static void S3_DrawTriangles(const GpuVertex *verts, U32 vertexCount,
     cmd->params.flatRow = params->flatRow;
     cmd->params.fogRow = params->fogRow;
     cmd->params.dither = params->dither;
-    cmd->params.padEnd[0] = 0.0f;
+    cmd->params.texOffset = params->texOffset;
 }
 
 //──────────────────────────────────────────────────────────────────────────

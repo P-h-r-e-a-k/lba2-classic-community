@@ -176,6 +176,8 @@ static S32 s_shadowActive = 0;
 
 /* Uploaded-pointer tracking. */
 static const void *s_uploadedAtlas = NULL;
+static float s_batchTexOffset = 0.0f; /* the batch's texture window in its page (Common_UploadAtlas) */
+extern U8 *ObjPtrMap;                 /* the current object's texture page (AFF_OBJ.CPP) */
 
 /* ── Interior brick atlas (GpuScene phase 1) ────────────────────────────── */
 /* One RG8 page (R = palette index, G = valid; AffGraph RLE skip leaves
@@ -244,17 +246,27 @@ static void Common_UpdateScreenScale(void) {
 // and the decision of *when* the data changed is engine-knowledge, not
 // driver-knowledge.
 //──────────────────────────────────────────────────────────────────────────
+/* An object's texture is a window inside its page: AFF_OBJ.CPP points PtrMap at
+   ObjPtrMap + the polygon's texture offset. The page is what is uploaded --
+   256x256 bytes read from inside it would run past its end -- and the offset
+   travels with the batch (s_batchTexOffset). Anything else samples PtrMap. */
 static void Common_UploadAtlas(void) {
     if (PtrMap == NULL) {
         return;
+    }
+    const U8 *page = (const U8 *)PtrMap;
+    s_batchTexOffset = 0.0f;
+    if (ObjPtrMap != NULL && page >= ObjPtrMap && page < ObjPtrMap + 256 * 256) {
+        s_batchTexOffset = (float)(page - ObjPtrMap);
+        page = ObjPtrMap;
     }
     if (AtlasTextureDirty) {
         s_uploadedAtlas = NULL;
         AtlasTextureDirty = 0;
     }
-    if (s_uploadedAtlas != (const void *)PtrMap) {
-        s_backend->TexUpdateAtlas(PtrMap);
-        s_uploadedAtlas = PtrMap;
+    if (s_uploadedAtlas != (const void *)page) {
+        s_backend->TexUpdateAtlas(page);
+        s_uploadedAtlas = page;
     }
 }
 
@@ -619,6 +631,7 @@ static void Common_BuildDrawParams(GpuDrawParams *out) {
     memset(out, 0, sizeof *out);
     out->flatRow = -1.0f;
     out->fogRow = (s_currentTypePoly <= POLY_TEXTURE_Z_FOG) ? s_batchFogRow : -1.0f;
+    out->texOffset = (s_currentTypePoly <= POLY_TEXTURE_Z_FOG) ? s_batchTexOffset : 0.0f;
     /* The dithered Gouraud types, as the software's fillers dither them: 5 and
        7 in every filler bank, the textured 11 and 15 only in the plain and fog
        banks (the Z-buffered and NZW banks take the plain Gouraud texture

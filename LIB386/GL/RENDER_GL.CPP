@@ -256,6 +256,7 @@ static const char *s_clutFragSrc =
     "uniform float uFlatRow;\n"         /* mode 0: >= 0 pins the CLUT row, -1 = light-derived */
     "uniform float uFogRow;\n"          /* modes 2, 4: the fog fillers' palette row, -1 = none */
     "uniform float uDither;\n"          /* 1 = the dithered Gouraud types' ordered dither */
+    "uniform float uTexOffset;\n"       /* textured modes: the texture's start in its atlas page */
     "uniform float uScaledFogNear;\n"   /* Fill_ScaledFogNear (fog-smooth distance, mode 5) */
     "uniform float uFogRowScale;\n"     /* Fill_Fog_Factor / 65536 (fog-smooth distance, mode 5) */
     "uniform int uAlphaMode;\n"         /* 0=opaque 1=TRANS(semi) 2=TRAME(stipple) */
@@ -289,6 +290,13 @@ static const char *s_clutFragSrc =
     "    vec2 f = floor(frag);\n"
     "    return (4.0 * bayer2(f) + bayer2(floor(f / 2.0)) + 0.5) / 16.0;\n"
     "}\n"
+    /* A texel of the polygon's texture: page[offset + wrapped index], the page
+       uploaded whole and uTexOffset the texture's start in it, as the software
+       reads PtrMap = page + offset. */
+    "vec2 atlasTexel(vec2 wrapped) {\n"
+    "    float lin = uTexOffset + wrapped.y * 256.0 + wrapped.x;\n"
+    "    return vec2(mod(lin, 256.0), min(floor(lin / 256.0), 255.0));\n"
+    "}\n"
     "vec4 clutLookup(float palIdx, float gouraudRow) {\n"
     "    vec2 cuv = vec2((palIdx + 0.5) / 256.0,\n"
     "                     (gouraudRow + 0.5) / 256.0);\n"
@@ -316,10 +324,10 @@ static const char *s_clutFragSrc =
     "    vec2 p11 = vec2(mod(iu + 1.0, widthMask + 1.0),\n"
     "                     mod(iv + 1.0, heightMask + 1.0));\n"
     "    /* Sample atlas → CLUT → palette for each texel */\n"
-    "    float t00 = texture2D(uAtlas, (p00 + 0.5) / 256.0).r * 255.0;\n"
-    "    float t10 = texture2D(uAtlas, (p10 + 0.5) / 256.0).r * 255.0;\n"
-    "    float t01 = texture2D(uAtlas, (p01 + 0.5) / 256.0).r * 255.0;\n"
-    "    float t11 = texture2D(uAtlas, (p11 + 0.5) / 256.0).r * 255.0;\n"
+    "    float t00 = texture2D(uAtlas, (atlasTexel(p00) + 0.5) / 256.0).r * 255.0;\n"
+    "    float t10 = texture2D(uAtlas, (atlasTexel(p10) + 0.5) / 256.0).r * 255.0;\n"
+    "    float t01 = texture2D(uAtlas, (atlasTexel(p01) + 0.5) / 256.0).r * 255.0;\n"
+    "    float t11 = texture2D(uAtlas, (atlasTexel(p11) + 0.5) / 256.0).r * 255.0;\n"
     /* Chroma key: discard if nearest texel (p00) is index 0.
        Matches SW nearest-neighbor behaviour for INCRUST types. */
     "    if (uChromaKey != 0 && t00 < 0.5) discard;\n"
@@ -360,8 +368,7 @@ static const char *s_clutFragSrc =
     "        } else {\n"
     "            float wrappedU = mod(tc.x, widthMask + 1.0);\n"
     "            float wrappedV = mod(tc.y, heightMask + 1.0);\n"
-    "            vec2 atlasUV = vec2((floor(wrappedU) + 0.5) / 256.0,\n"
-    "                                (floor(wrappedV) + 0.5) / 256.0);\n"
+    "            vec2 atlasUV = (atlasTexel(vec2(floor(wrappedU), floor(wrappedV))) + 0.5) / 256.0;\n"
     "            float texel = texture2D(uAtlas, atlasUV).r * 255.0;\n"
     /* Chroma key: atlas texel 0 = transparent (skipped by SW rasterizer
        at the Log buffer level).  Discard before CLUT so the fog table
@@ -396,8 +403,7 @@ static const char *s_clutFragSrc =
     "        float heightMask = floor(vRepMask / 256.0);\n"
     "        float wrappedU = mod(tc.x, widthMask + 1.0);\n"
     "        float wrappedV = mod(tc.y, heightMask + 1.0);\n"
-    "        vec2 atlasUV = vec2((floor(wrappedU) + 0.5) / 256.0,\n"
-    "                            (floor(wrappedV) + 0.5) / 256.0);\n"
+    "        vec2 atlasUV = (atlasTexel(vec2(floor(wrappedU), floor(wrappedV))) + 0.5) / 256.0;\n"
     "        float palIdx = texture2D(uAtlas, atlasUV).r * 255.0;\n"
     /* Chroma key: atlas texel 0 = transparent.
        Only INCRUST types have chroma key. */
@@ -428,8 +434,7 @@ static const char *s_clutFragSrc =
     "        float heightMask = floor(vRepMask / 256.0);\n"
     "        float wrappedU = mod(tc.x, widthMask + 1.0);\n"
     "        float wrappedV = mod(tc.y, heightMask + 1.0);\n"
-    "        vec2 atlasUV = vec2((floor(wrappedU) + 0.5) / 256.0,\n"
-    "                            (floor(wrappedV) + 0.5) / 256.0);\n"
+    "        vec2 atlasUV = (atlasTexel(vec2(floor(wrappedU), floor(wrappedV))) + 0.5) / 256.0;\n"
     "        float texel = texture2D(uAtlas, atlasUV).r * 255.0;\n"
     /* Chroma key: type 24 is non-INCRUST (bit 2 clear), so index 0 is
        written unconditionally — no discard here. */
@@ -537,6 +542,7 @@ static GLint s_clut_uCLUTBaseRow = -1;
 static GLint s_clut_uFlatRow = -1;
 static GLint s_clut_uFogRow = -1;
 static GLint s_clut_uDither = -1;
+static GLint s_clut_uTexOffset = -1;
 static GLint s_clut_uScaledFogNear = -1;
 static GLint s_clut_uFogRowScale = -1;
 static GLint s_clut_uAlphaMode = -1;
@@ -885,6 +891,7 @@ static S32 GL_CreateContext(U32 resX, U32 resY) {
     s_clut_uFlatRow = glGetUniformLocation(s_clutProgram, "uFlatRow");
     s_clut_uFogRow = glGetUniformLocation(s_clutProgram, "uFogRow");
     s_clut_uDither = glGetUniformLocation(s_clutProgram, "uDither");
+    s_clut_uTexOffset = glGetUniformLocation(s_clutProgram, "uTexOffset");
     s_clut_uScaledFogNear = glGetUniformLocation(s_clutProgram, "uScaledFogNear");
     s_clut_uFogRowScale = glGetUniformLocation(s_clutProgram, "uFogRowScale");
     s_clut_uAlphaMode = glGetUniformLocation(s_clutProgram, "uAlphaMode");
@@ -1758,6 +1765,7 @@ static void GL_DrawTriangles(const GpuVertex *verts, U32 vertexCount,
     glUniform1f(s_clut_uFlatRow, params->flatRow);
     glUniform1f(s_clut_uFogRow, params->fogRow);
     glUniform1f(s_clut_uDither, params->dither);
+    glUniform1f(s_clut_uTexOffset, params->texOffset);
     glUniform1f(s_clut_uScaledFogNear, params->scaledFogNear);
     glUniform1f(s_clut_uFogRowScale, params->fogRowScale);
     if (params->polyMode == 7) {

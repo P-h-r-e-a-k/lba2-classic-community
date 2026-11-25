@@ -42,6 +42,7 @@ layout(std140, set = 3, binding = 0) uniform GpuParams {
     float uFlatRow;       /* mode 0: >= 0 pins the CLUT row, -1 = light-derived */
     float uFogRow;        /* modes 2, 4: the fog fillers' palette row, -1 = none */
     float uDither;        /* 1 = the dithered Gouraud types' ordered dither */
+    float uTexOffset;     /* textured modes: the texture's start in its atlas page */
 };
 layout(location = 0) in vec2 vTexCoord;
 layout(location = 1) in vec2 vTexCoordOverW;
@@ -66,6 +67,13 @@ float bayer2(vec2 p) {
 float ditherAt(vec2 frag) {
     vec2 f = floor(frag);
     return (4.0 * bayer2(f) + bayer2(floor(f / 2.0)) + 0.5) / 16.0;
+}
+/* A texel of the polygon's texture: page[offset + wrapped index], the page
+   uploaded whole and uTexOffset the texture's start in it, as the software
+   reads PtrMap = page + offset. */
+vec2 atlasTexel(vec2 wrapped) {
+    float lin = uTexOffset + wrapped.y * 256.0 + wrapped.x;
+    return vec2(mod(lin, 256.0), min(floor(lin / 256.0), 255.0));
 }
 vec4 clutLookup(float palIdx, float gouraudRow) {
     vec2 cuv = vec2((palIdx + 0.5) / 256.0,
@@ -94,10 +102,10 @@ vec4 bilinearCLUT(vec2 tc, float widthMask, float heightMask,
     vec2 p11 = vec2(mod(iu + 1.0, widthMask + 1.0),
                     mod(iv + 1.0, heightMask + 1.0));
     /* Sample atlas → CLUT → palette for each texel */
-    float t00 = texture(uAtlas, (p00 + 0.5) / 256.0).r * 255.0;
-    float t10 = texture(uAtlas, (p10 + 0.5) / 256.0).r * 255.0;
-    float t01 = texture(uAtlas, (p01 + 0.5) / 256.0).r * 255.0;
-    float t11 = texture(uAtlas, (p11 + 0.5) / 256.0).r * 255.0;
+    float t00 = texture(uAtlas, (atlasTexel(p00) + 0.5) / 256.0).r * 255.0;
+    float t10 = texture(uAtlas, (atlasTexel(p10) + 0.5) / 256.0).r * 255.0;
+    float t01 = texture(uAtlas, (atlasTexel(p01) + 0.5) / 256.0).r * 255.0;
+    float t11 = texture(uAtlas, (atlasTexel(p11) + 0.5) / 256.0).r * 255.0;
     /* Chroma key: discard if nearest texel (p00) is index 0.
        Matches SW nearest-neighbor behaviour for INCRUST types. */
     if (uChromaKey != 0 && t00 < 0.5) discard;
@@ -138,8 +146,7 @@ void main() {
         } else {
             float wrappedU = mod(tc.x, widthMask + 1.0);
             float wrappedV = mod(tc.y, heightMask + 1.0);
-            vec2 atlasUV = vec2((floor(wrappedU) + 0.5) / 256.0,
-                                (floor(wrappedV) + 0.5) / 256.0);
+            vec2 atlasUV = (atlasTexel(vec2(floor(wrappedU), floor(wrappedV))) + 0.5) / 256.0;
             float texel = texture(uAtlas, atlasUV).r * 255.0;
             /* Chroma key: atlas texel 0 = transparent (skipped by SW rasterizer
                at the Log buffer level).  Discard before CLUT so the fog table
@@ -174,8 +181,7 @@ void main() {
         float heightMask = floor(vRepMask / 256.0);
         float wrappedU = mod(tc.x, widthMask + 1.0);
         float wrappedV = mod(tc.y, heightMask + 1.0);
-        vec2 atlasUV = vec2((floor(wrappedU) + 0.5) / 256.0,
-                            (floor(wrappedV) + 0.5) / 256.0);
+        vec2 atlasUV = (atlasTexel(vec2(floor(wrappedU), floor(wrappedV))) + 0.5) / 256.0;
         float palIdx = texture(uAtlas, atlasUV).r * 255.0;
         /* Chroma key: atlas texel 0 = transparent.
            Only INCRUST types have chroma key. */
@@ -202,8 +208,7 @@ void main() {
         float heightMask = floor(vRepMask / 256.0);
         float wrappedU = mod(tc.x, widthMask + 1.0);
         float wrappedV = mod(tc.y, heightMask + 1.0);
-        vec2 atlasUV = vec2((floor(wrappedU) + 0.5) / 256.0,
-                            (floor(wrappedV) + 0.5) / 256.0);
+        vec2 atlasUV = (atlasTexel(vec2(floor(wrappedU), floor(wrappedV))) + 0.5) / 256.0;
         float texel = texture(uAtlas, atlasUV).r * 255.0;
         /* Chroma key: type 24 is non-INCRUST (bit 2 clear), so index 0 is
            written unconditionally — no discard here. */

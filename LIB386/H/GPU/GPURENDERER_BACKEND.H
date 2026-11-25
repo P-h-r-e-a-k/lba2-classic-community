@@ -84,6 +84,10 @@ typedef struct GpuDrawParams {
     // 1 for the dithered Gouraud types: their light row takes an ordered
     // dither, as the software's dithering fillers spread it; 0 rounds it.
     float dither;
+    // Textured modes: where the polygon's texture starts in the uploaded atlas
+    // page, a byte offset. An object's texture is a window inside its page
+    // (PtrMap = page + offset); a texel is page[offset + wrapped index].
+    float texOffset;
 } GpuDrawParams;
 
 //──────────────────────────────────────────────────────────────────────────
